@@ -72,6 +72,10 @@ def can_leave_out_own_windows() -> bool:
     return False
 
 
+def own_window_boxes() -> list[tuple[int, int, int, int]]:
+    return []
+
+
 def child_pids(pid: int) -> set[int]:
     return {int(pid)}
 

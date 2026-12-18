@@ -412,12 +412,44 @@ def relaunch(start: bool = True) -> bool:
 
 
 def grab_pixels(left: int, top: int, width: int, height: int, leave_out=None):
-    """Only macOS can take a picture that leaves chosen windows out; here Updraft's windows hide from every capture."""
+    """Only macOS can take a picture that leaves chosen windows out. Here the ordinary picture is taken
+    and Updraft's own windows are covered in it afterwards (`own_window_boxes`)."""
     return None
 
 
 def can_leave_out_own_windows() -> bool:
-    return False
+    """Yes, by covering them: so they need not hide from the person's own screenshots."""
+    return True
+
+
+_own_boxes: dict = {"at": 0.0, "pids": set()}
+
+
+def own_window_boxes() -> list[tuple[int, int, int, int]]:
+    """Screen rectangles (left, top, right, bottom) of the windows Updraft shows that take clicks: the side
+    panel, the Live bar, its dialogs. A picture for the model covers these, so the model never reads
+    Updraft's own words as if they were on the screen. Click-through decoration (the edge glow, the pointer
+    dot) spans the whole screen and is left alone."""
+    now = time.monotonic()
+    if now - _own_boxes["at"] > 2.0:              # the interface process may have started since
+        _own_boxes["pids"], _own_boxes["at"] = child_pids(os.getpid()), now
+    pids, boxes = _own_boxes["pids"], []
+    each_window = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+    def each(hwnd, _):
+        pid, rect = wt.DWORD(), wt.RECT()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if (pid.value in pids and user32.IsWindowVisible(wt.HWND(hwnd))
+                and not user32.GetWindowLongW(wt.HWND(hwnd), -20) & 0x20          # 0x20: clicks pass through
+                and user32.GetWindowRect(wt.HWND(hwnd), ctypes.byref(rect))
+                and rect.right > rect.left and rect.bottom > rect.top):
+            boxes.append((rect.left, rect.top, rect.right, rect.bottom))
+        return True
+    try:
+        user32.EnumWindows(each_window(each), 0)
+    except Exception:
+        return []
+    return boxes
 
 
 def child_pids(pid: int) -> set[int]:

@@ -65,6 +65,8 @@ class Overlay:
             from .platform import Unsupported
             raise Unsupported(f"Updraft's on-screen interface is not built for this system yet ({sys.platform}).")
         self.q: queue.Queue = queue.Queue()
+        from .fxlink import apply_capture_choice
+        apply_capture_choice()                   # before any window is made: may they be in screenshots?
         front = user32.GetForegroundWindow()     # creating our window must not steal the focus
         self.root = tk.Tk()
         self.root.withdraw()

@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import io
 import math
+import os
 from dataclasses import dataclass
 
 import mss
@@ -20,7 +21,22 @@ def _grab(sct, box: dict) -> Image.Image:
         w, h, data, row = got
         return Image.frombuffer("RGBA", (w, h), data, "raw", "BGRA", row, 1).convert("RGB")
     shot = sct.grab(box)
-    return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+    img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+    if os.environ.get("UPDRAFT_OVERLAY_CAPTURE"):       # our windows show in captures: cover them in this one
+        _cover(img, box, system.own_window_boxes())
+    return img
+
+
+COVER = (96, 96, 96)
+
+
+def _cover(img: Image.Image, box: dict, boxes) -> None:
+    """Paint over the parts of `img` (a picture of the screen rectangle `box`) that show Updraft's own windows."""
+    for left, top, right, bottom in boxes:
+        part = (max(0, left - box["left"]), max(0, top - box["top"]),
+                min(img.width, right - box["left"]), min(img.height, bottom - box["top"]))
+        if part[2] > part[0] and part[3] > part[1]:
+            img.paste(COVER, part)
 
 # (max long edge, max visual tokens) by vision tier. A model resizes anything
 # larger on its side, which would silently shift every coordinate, so the

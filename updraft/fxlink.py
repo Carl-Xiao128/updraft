@@ -39,9 +39,8 @@ class Fx:
             # A packaged app has no `python` to run a module with: it starts itself again in "interface" mode.
             command = ([sys.executable, "--fx"] if getattr(sys, "frozen", False)
                        else [sys.executable, "-X", "utf8", "-m", "updraft.fx"])
+            apply_capture_choice()                        # the interface process inherits it
             env = dict(os.environ)
-            if shows_in_screenshots():
-                env["UPDRAFT_OVERLAY_CAPTURE"] = "1"      # the panel and bar may be in the person's screenshots
             self.proc = subprocess.Popen(
                 command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
                 stderr=log, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))       # no console window
@@ -170,9 +169,21 @@ class Fx:
                 pass
 
 
+def apply_capture_choice() -> bool:
+    """Record for this process, and the ones it starts, whether Updraft's windows may be in screen captures.
+    The windows read it when they are made; on Windows the pictures for the model read it too."""
+    shows = shows_in_screenshots()
+    if shows:
+        os.environ["UPDRAFT_OVERLAY_CAPTURE"] = "1"
+    else:
+        os.environ.pop("UPDRAFT_OVERLAY_CAPTURE", None)
+    return shows
+
+
 def shows_in_screenshots() -> bool:
     """May Updraft's windows appear in screen captures? Only where the pictures Updraft itself takes for
-    the model can leave them out (macOS), and unless the person asked for them hidden (`hide_from_capture`)."""
+    the model can leave them out (macOS) or cover them (Windows), and unless the person asked for them
+    hidden (`hide_from_capture`)."""
     try:
         from . import config
         from .platform import system

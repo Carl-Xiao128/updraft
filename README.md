@@ -240,7 +240,7 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 | `live_voice`, `live_headphones` | `false`, `false` | Spoken answers; keep listening while it speaks |
 | `live_for_me` | `false` | Check each sentence was meant for Updraft (OpenAI Live only) |
 | `setup_done` | `false` | The first-run setup window has been finished; it opens by itself only while this is false and no Live key exists |
-| `hide_from_capture` | `false` | macOS: Updraft's panel and bar show in your screenshots and screen sharing, while the pictures Updraft sends to the model leave them out. `true` hides them from every capture (always so on Windows) |
+| `hide_from_capture` | `false` | Updraft's panel and bar show in your screenshots and screen sharing, while the pictures Updraft sends to the model leave them out (macOS) or cover them with a grey patch (Windows). `true` hides them from every capture |
 | `live_listen` | `always` | How Live hears you: `always` (open microphone) or `hold` (only while you hold the talk key; nothing from the room is sent otherwise). Also in the menu under "Live listens" |
 | `live_words` | empty | Names and terms you say often, separated by commas (`JEPA, Updraft`), so Live hears them right |
 | `live_silence_ms` | `300` | Quiet after you speak before Updraft starts; raise it if you get cut off mid-sentence |

@@ -812,3 +812,40 @@ def test_english_is_the_language_until_someone_picks_another():
     finally:
         i18n.set_language(before)
     assert "English" in lv.hearing_hint({})["prompt"] and "普通话" in lv.hearing_hint({"language": "zh"})["prompt"]
+
+
+def test_where_updrafts_windows_show_in_screenshots_the_models_picture_covers_them(monkeypatch):
+    import os
+    import sys
+    from PIL import Image
+    from updraft import config, fxlink
+    from updraft.platform import system, unsupported
+    assert unsupported.own_window_boxes() == [] and isinstance(system.own_window_boxes(), list)
+
+    img = Image.new("RGB", (100, 60), (255, 255, 255))
+    box = {"left": 1000, "top": 500, "width": 100, "height": 60}          # a region, not the whole screen
+    screen._cover(img, box, [(1080, 490, 1200, 520),                      # hangs over the top right corner
+                             (0, 0, 50, 50)])                             # elsewhere on the screen: no effect
+    assert img.getpixel((90, 10)) == screen.COVER and img.getpixel((99, 19)) == screen.COVER
+    assert img.getpixel((79, 10)) == (255, 255, 255) and img.getpixel((90, 20)) == (255, 255, 255)
+
+    class Sct:
+        def grab(self, box):
+            class Shot:
+                size, bgra = (2, 1), bytes([1, 2, 3, 255, 4, 5, 6, 255])
+            return Shot()
+    small = {"left": 0, "top": 0, "width": 2, "height": 1}
+    monkeypatch.setattr(screen.system, "grab_pixels", lambda *a, **k: None)
+    monkeypatch.setattr(screen.system, "own_window_boxes", lambda: [(1, 0, 2, 1)])
+    monkeypatch.setattr(config, "load", lambda: {})
+    monkeypatch.setattr(system, "can_leave_out_own_windows", lambda: True)
+    monkeypatch.setenv("UPDRAFT_OVERLAY_CAPTURE", "")
+    assert fxlink.apply_capture_choice() is True and os.environ["UPDRAFT_OVERLAY_CAPTURE"] == "1"
+    assert [screen._grab(Sct(), small).getpixel((x, 0)) for x in (0, 1)] == [(3, 2, 1), screen.COVER]
+    monkeypatch.setattr(config, "load", lambda: {"hide_from_capture": True})       # hidden from every capture:
+    assert fxlink.apply_capture_choice() is False and "UPDRAFT_OVERLAY_CAPTURE" not in os.environ
+    assert [screen._grab(Sct(), small).getpixel((x, 0)) for x in (0, 1)] == [(3, 2, 1), (6, 5, 4)]   # nothing to cover
+
+    if sys.platform == "win32":                    # the real call, where it exists
+        assert system.can_leave_out_own_windows() is True
+        assert all(len(b) == 4 and b[2] > b[0] and b[3] > b[1] for b in system.own_window_boxes())

@@ -507,6 +507,11 @@ def grab_pixels(left: int, top: int, width: int, height: int, leave_out=None):
         return None
 
 
+def own_window_boxes() -> list[tuple[int, int, int, int]]:
+    """Nothing to cover: `grab_pixels` already takes the picture without Updraft's windows."""
+    return []
+
+
 def can_leave_out_own_windows() -> bool:
     """Can pictures for the model leave Updraft's windows out? Then they need not hide from every capture."""
     try:
