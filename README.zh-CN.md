@@ -1,4 +1,4 @@
-<img src="updraft/assets/updraft.png" width="72" alt="Updraft logo">
+![Updraft Python 版，适用于 macOS 和 Windows 的语音与屏幕助手](docs/images/social-preview.png)
 
 # Updraft
 

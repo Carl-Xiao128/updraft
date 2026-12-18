@@ -1,4 +1,4 @@
-<img src="updraft/assets/updraft.png" width="72" alt="Updraft logo">
+![Updraft Python edition, voice and screen assistance for macOS and Windows](docs/images/social-preview.png)
 
 # Updraft
 
