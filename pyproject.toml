@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10"]
 dev = ["pytest"]
+build = ["pyinstaller>=6.10"]
 
 [project.scripts]
 updraft = "updraft.__main__:main"

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -106,7 +107,8 @@ def checks(ask: bool = False) -> list[tuple[bool, str, str]]:
     """(ok, what, how to fix) for each permission macOS wants. `ask`: have macOS show its own
     prompt for the missing ones, which also adds this program to the lists in System Settings."""
     where = "System Settings > Privacy & Security > "
-    who = "the app that runs Updraft (your terminal)"
+    # macOS gives these permissions to the app that started the program: Updraft.app itself, or the terminal.
+    who = "Updraft" if getattr(sys, "frozen", False) else "the app that runs Updraft (your terminal)"
     if ask:
         from ApplicationServices import AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
         if not trusted():
@@ -128,7 +130,7 @@ def checks(ask: bool = False) -> list[tuple[bool, str, str]]:
 
 def _need_trust() -> None:
     if not trusted():
-        raise OSError("macOS has not allowed Updraft to control this Mac. Turn on your terminal in "
+        raise OSError("macOS has not allowed Updraft to control this Mac. Turn on Updraft (or the terminal you run it from) in "
                       "System Settings > Privacy & Security > Accessibility (see `updraft doctor`).")
 
 

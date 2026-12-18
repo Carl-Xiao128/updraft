@@ -34,8 +34,11 @@ class Fx:
         self._began = time.monotonic()
         try:
             log = open(self.log_path, "a", encoding="utf-8") if self.log_path else subprocess.DEVNULL
+            # A packaged app has no `python` to run a module with: it starts itself again in "interface" mode.
+            command = ([sys.executable, "--fx"] if getattr(sys, "frozen", False)
+                       else [sys.executable, "-X", "utf8", "-m", "updraft.fx"])
             self.proc = subprocess.Popen(
-                [sys.executable, "-X", "utf8", "-m", "updraft.fx"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=log, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))       # no console window
         except Exception as error:
             self.proc = None

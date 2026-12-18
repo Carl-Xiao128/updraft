@@ -258,7 +258,18 @@ class ClaudeCLI(Provider):
 
     @staticmethod
     def exe() -> str | None:
-        return shutil.which("claude.cmd") or shutil.which("claude.exe") or shutil.which("claude")
+        found = shutil.which("claude.cmd") or shutil.which("claude.exe") or shutil.which("claude")
+        if found:
+            return found
+        # An app started from Finder or at login gets a short search path that leaves out where
+        # command line tools are usually installed: look there too.
+        home = os.path.expanduser("~")
+        for folder in (f"{home}/.local/bin", f"{home}/.claude/local", "/opt/homebrew/bin", "/usr/local/bin",
+                       f"{home}/.npm-global/bin", f"{home}/bin"):
+            path = os.path.join(folder, "claude")
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                return path
+        return None
 
     def stream(self, system, text, image_b64):
         content = []

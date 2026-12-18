@@ -20,6 +20,14 @@ from .platform import name as platform_name
 
 
 def main(argv: list[str] | None = None) -> int:
+    # The packaged app is one program: these two start it as one of its own helpers.
+    first = (sys.argv[1:] if argv is None else argv)[:1]
+    if first == ["--fx"]:
+        from . import fx
+        return fx.main()
+    if first == ["--mcp"]:
+        from . import mcp_server
+        return mcp_server.main()
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")

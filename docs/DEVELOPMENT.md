@@ -22,6 +22,27 @@ Use `python -X utf8` when a script prints Chinese.
 anything that depends on real Windows behaviour also gets a live check and a
 note of what was measured.
 
+## Building the app
+
+```
+pip install -e ".[dev,build]"
+pyinstaller --noconfirm packaging/updraft.spec
+```
+
+macOS: `dist/Updraft.app` (about 340 MB, a menu bar app with no Dock icon). Drag it to
+Applications. Windows: `dist\Updraft\Updraft.exe`; the same recipe, not yet built or tried there.
+
+- The app is one program. `Updraft` alone starts the menu bar app; `Updraft doctor`, `Updraft set ...`
+  work as with `python -m updraft`; `--fx` and `--mcp` start its interface process and the tool server.
+  Run them as `dist/Updraft.app/Contents/MacOS/Updraft doctor`.
+- **Unsigned.** macOS ties Accessibility, Input Monitoring, Screen Recording and the microphone to
+  the app's signature. Grant them to "Updraft" after the first start, and expect to grant them again
+  after a rebuild. Signing with a Developer ID fixes that; it is not set up.
+- **Keys.** The app does not see the checkout's `.env`. Put keys in `~/.updraft/.env` or the
+  credential store (`Updraft key set openai`).
+- An app started from Finder has a short search path, so `claude` is also looked for in the usual
+  install folders (`~/.local/bin`, `/opt/homebrew/bin`, ...).
+
 CI runs the unit tests on Windows and macOS for every push
 (`.github/workflows/tests.yml`). On macOS they import the macOS backend; the tests themselves use the
 fake desktop, so they need no permissions.
