@@ -315,7 +315,8 @@ class Agent:
         if a.verb == "say":
             self._said.append(a.text)
             self._emit("say", a.text)
-            ui.say(a.text)
+            if not (self.on_event is not None and self.cfg.get("side_panel", True)):
+                ui.say(a.text)                           # the side panel shows it otherwise: once is enough
             return "shown", "said"
         if a.verb == "done":
             self._summary = a.text or (self._said[-1] if self._said else "Done.")

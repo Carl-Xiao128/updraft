@@ -508,3 +508,23 @@ def test_holding_the_key_means_it_was_for_updraft_so_the_check_is_skipped():
     s.set_listen("always")
     s._on(("heard", "scroll down please"))
     assert not s._jobs.empty() and s._jobs.get()[0] == "for_me"
+
+
+def test_a_reply_goes_to_the_side_panel_and_not_also_to_the_middle_of_the_screen():
+    def run(**cfg):
+        bubble, panel = [], []
+        s = session(FakeDesktop(), **cfg)
+        s.on_event = lambda kind, text: panel.append((kind, text))
+        s.ui.say = lambda text: bubble.append(text)
+        s._on(("reply", "All done.", True))
+        a = Agent({"mode": "drive", **cfg}, FakeDesktop(), None, on_event=lambda kind, text: panel.append((kind, text)))
+        a.ui.say = lambda text: bubble.append(text)
+        a.lines(['say "Here it is."'], "show me")
+        return bubble, [t for k, t in panel if k == "say"]
+    assert run() == ([], ["All done.", "Here it is."])
+    assert run(side_panel=False) == (["All done.", "Here it is."], ["All done.", "Here it is."])   # no panel: the bubble stays
+    quiet = Agent({"mode": "drive"}, FakeDesktop(), None)           # nobody records replies (the tool server): the bubble stays
+    said = []
+    quiet.ui.say = lambda text: said.append(text)
+    quiet.lines(['say "Hello."'], "hi")
+    assert said == ["Hello."]

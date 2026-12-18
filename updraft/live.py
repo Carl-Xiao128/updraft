@@ -140,6 +140,11 @@ def is_off(text: str) -> bool:
     return bool(_OFF.match(s) or _OFF_ZH.match(s))
 
 
+def in_panel(cfg: dict, on_event) -> bool:
+    """Do replies reach the side panel? Then they are not also drawn in the middle of the screen."""
+    return on_event is not None and bool(cfg.get("side_panel", True))
+
+
 def spoken_words(cfg: dict) -> list[str]:
     """Names and terms the person says often (`live_words`, separated by commas), so they are heard right."""
     raw = str(cfg.get("live_words") or "").replace("，", ",").replace("、", ",")
@@ -661,7 +666,8 @@ class Live:
             if ev[2]:
                 text, self._reply = self._reply.strip(), ""
                 if text and not self._halted:
-                    self.ui.say(text)
+                    if not in_panel(self.cfg, self.on_event):
+                        self.ui.say(text)                # no side panel to read it in: the bubble on screen
                     self._emit("say", text)
         elif kind == "audio":
             if self.speak and not self._halted:        # Gemini always answers aloud; with voice off we only show the words
