@@ -692,14 +692,17 @@ def test_mac_opens_the_settings_page_once_and_only_known_pages(monkeypatch):
     from updraft.platform import macos
     ran = []
     monkeypatch.setattr(macos.subprocess, "Popen", lambda cmd, *a, **k: ran.append(cmd))
-    monkeypatch.setattr(macos, "_opened", set())
+    monkeypatch.setattr(macos, "_opened", {})
     assert macos.open_settings("Accessibility") and not macos.open_settings("Accessibility")      # ten failures, one window
     assert ran == [["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]]
     assert not macos.open_settings("x-apple.systempreferences:anything") and len(ran) == 1         # never an address from outside
     monkeypatch.setattr(macos, "trusted", lambda: False)
-    monkeypatch.setattr(macos, "_opened", set())
+    macos._opened["Accessibility"] -= macos.REOPEN_AFTER + 1        # opened at start, a while ago, and closed since
+    with pytest.raises(OSError, match="System Settings is open"):
+        macos._need_trust()                                         # a later blocked click brings the page back
+    assert len(ran) == 2
     with pytest.raises(OSError):
-        macos._need_trust()                                         # a blocked click shows the person where to allow it
+        macos._need_trust()                                         # the next line of the same request does not
     assert len(ran) == 2
 
 

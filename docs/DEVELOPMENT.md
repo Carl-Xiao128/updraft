@@ -35,9 +35,14 @@ Applications. Windows: `dist\Updraft\Updraft.exe` and `updraft-cli.exe`; the sam
 - The app is one program. `Updraft` alone starts the menu bar app; `Updraft doctor`, `Updraft set ...`
   work as with `python -m updraft`; `--fx` and `--mcp` start its interface process and the tool server.
   Run them as `dist/Updraft.app/Contents/MacOS/Updraft doctor`.
-- **Unsigned.** macOS ties Accessibility, Input Monitoring, Screen Recording and the microphone to
-  the app's signature. Grant them to "Updraft" after the first start, and expect to grant them again
-  after a rebuild. Signing with a Developer ID fixes that; it is not set up.
+- **Signing on your own Mac.** macOS ties Accessibility, Input Monitoring, Screen Recording and the
+  microphone to the app's signature, and an unsigned build is a new app every time, so the
+  permissions must be granted again after each rebuild. To keep them:
+  `sh packaging/make_signing_identity.sh` once (a self-signed certificate in your login keychain),
+  then build with `sh packaging/build_mac.sh`, which signs after building. Every build then has the
+  same identity. Grant the permissions once more after the first signed build. This is not an Apple
+  Developer ID: other Macs still see an app from an unidentified developer, and the release
+  workflow's builds stay unsigned.
 - **Keys.** The app does not see the checkout's `.env`. Put keys in `~/.updraft/.env` or the
   credential store (`Updraft key set openai`).
 - An app started from Finder has a short search path, so `claude` is also looked for in the usual

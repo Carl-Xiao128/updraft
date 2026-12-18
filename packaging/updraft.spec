@@ -1,8 +1,9 @@
 # PyInstaller recipe for Updraft: `pyinstaller packaging/updraft.spec` from the checkout.
 # macOS: dist/Updraft.app (a menu bar app, no Dock icon).
 # Windows: dist/Updraft/Updraft.exe (the tray app) and updraft-cli.exe (the commands).
-# Unsigned. On macOS the privacy permissions belong to the app's signature, so an unsigned
-# build may need them granted again after each rebuild.
+# On macOS the privacy permissions belong to the app's signature: an unsigned build needs them
+# granted again after each rebuild. packaging/build_mac.sh builds and then signs with a certificate
+# from your keychain, so every build keeps the same identity.
 import sys
 from pathlib import Path
 

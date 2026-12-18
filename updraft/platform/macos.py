@@ -130,16 +130,20 @@ def checks(ask: bool = False) -> list[tuple[bool, str, str]]:
 
 PANES = {"Accessibility": "Privacy_Accessibility", "Input Monitoring": "Privacy_ListenEvent",
          "Screen Recording": "Privacy_ScreenCapture", "Microphone": "Privacy_Microphone"}
-_opened: set[str] = set()
+_opened: dict[str, float] = {}
+REOPEN_AFTER = 8.0             # seconds
 
 
 def open_settings(which: str) -> bool:
-    """Show the System Settings page where this permission is turned on. Once per run for each page:
-    a request that fails ten times must not open ten windows. The address is fixed here, never the model's."""
+    """Show the System Settings page where this permission is turned on, in front. Not again within a
+    few seconds: one request that fails ten times must not open ten windows, but the next blocked
+    request brings the page back (the person may have closed it, or never seen the one opened at start).
+    The address is fixed here, never the model's."""
     pane = PANES.get(which)
-    if not pane or which in _opened:
+    now = time.monotonic()
+    if not pane or now - _opened.get(which, -1e9) < REOPEN_AFTER:
         return False
-    _opened.add(which)
+    _opened[which] = now
     try:
         subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?" + pane])
     except OSError:
@@ -159,8 +163,9 @@ def request_permissions() -> list[str]:
 def _need_trust() -> None:
     if not trusted():
         open_settings("Accessibility")
-        raise OSError("macOS has not allowed Updraft to control this Mac. Turn on Updraft (or the terminal you run it from) in "
-                      "System Settings > Privacy & Security > Accessibility (see `updraft doctor`).")
+        raise OSError("macOS has not allowed Updraft to control this Mac. System Settings is open on the page: turn on "
+                      "Updraft (or the terminal you run it from) under Privacy & Security > Accessibility, "
+                      "then quit Updraft and start it again.")
 
 
 # ---------------------------------------------------------------- input
