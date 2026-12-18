@@ -2,7 +2,8 @@
 
 Updraft is a voice and screen agent for Windows, plus an MCP tool server that
 lets Claude Code operate the desktop. Read `docs/ARCHITECTURE.md` first, then
-`docs/DEVELOPMENT.md`. The macOS port plan is `docs/MACOS.md`.
+`docs/DEVELOPMENT.md`. The macOS port plan is `docs/MACOS.md`, and
+`docs/HANDOFF.md` records what was built, the decisions and what the owner wants next.
 
 ## Working here
 
