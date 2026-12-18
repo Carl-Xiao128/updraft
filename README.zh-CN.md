@@ -6,16 +6,17 @@
 
 [English](README.md) · [架构](docs/ARCHITECTURE.md) · [开发说明](docs/DEVELOPMENT.md) · [macOS](docs/MACOS.md)
 
-**状态：** Windows 11 可用。macOS：已能运行（包括 Live 模式下的真实点击和按键），仍在试用中，安装和权限见 [docs/MACOS.md](docs/MACOS.md)。Live 模式还没有在 Windows 上跑过。
+**状态：** macOS（Apple 芯片）和 Windows x64 的下载在 [releases 页面](https://github.com/Carl-Xiao128/updraft/releases)。按住说话在 Windows 11 上可用。macOS 上的应用、设置窗口和 Live 模式已在用真实麦克风和真实应用日常使用。Windows 的下载包和 Windows 上的 Live 有自动构建和测试，但还没有人实际试过。macOS 的安装和权限见 [docs/MACOS.md](docs/MACOS.md)。
 
 ## 能做什么
 
 - **语音或打字下指令**。按住按键说话（语音在本机转成文字），或按一下按键打字。
-- **Live 模式（预览）**。也可以直接说话：一个实时模型（OpenAI 或 Google Gemini）一直听着，边听边操作。见下面的“Live 模式”。
+- **Live 模式（预览）**。也可以直接说话：一个实时模型（OpenAI 或 Google Gemini）边听边操作，可以一直听，也可以只在按住说话键时听。见下面的“Live 模式”。
 - **三种模式**。驾驶真的操作（默认），演练只展示会做什么，指引只讲解和指给你看。
-- **直接读取程序状态**。窗口标题、控件和内容来自 Windows 界面自动化，大多数结果不用截图就能确认；程序不报告自身信息时才用截图。
+- **直接读取程序状态**。窗口标题、控件和内容来自系统的辅助功能接口（Windows 的界面自动化、macOS 的辅助功能），大多数结果不用截图就能确认；程序不报告自身信息时才用截图。
 - **安全闸是规则，不是模型**。不可撤销的操作先问你，从不读取或输入密码，你一动鼠标或连按两次 Esc 就停。
-- **实时记录**。侧边面板、历史窗口和 `updraft watch` 显示每一条请求、操作和回复。
+- **实时记录**。侧边面板、历史窗口和 `updraft watch` 显示每一条请求、操作和回复。面板可以拖动、收起，也会出现在你自己的截图里。
+- **模型可选**。Live 用 OpenAI 或 Google；较长的任务交给 Claude 或 OpenAI 的 `gpt-6.3-astra`。都在菜单里选。
 - **Claude Code 工具服务**（MCP）。
 - **界面支持简体中文和英文**。
 
@@ -39,7 +40,9 @@ Live 只需要一个服务的一个密钥。模型名称在窗口的“高级”
 
 ## 从源码安装
 
-需要 Windows 10/11 和 Python 3.11 以上。显卡可选（有显卡语音识别更快）。
+需要 Python 3.11 以上，Windows 10/11 或 macOS。显卡可选（有显卡语音识别更快）。
+
+Windows：
 
 ```powershell
 git clone https://github.com/Carl-Xiao128/updraft.git
@@ -50,15 +53,28 @@ py -3.12 -m venv .venv
 
 有 NVIDIA 显卡时把最后一行换成 `".[dev,gpu]"`。然后双击 `Updraft.cmd`，托盘出现图标。
 
+macOS（细节和权限见 [docs/MACOS.md](docs/MACOS.md)）：
+
+```
+git clone https://github.com/Carl-Xiao128/updraft.git
+cd updraft
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m updraft doctor --ask     # 缺什么，并请求权限
+.venv/bin/python -m updraft                  # 菜单栏应用
+```
+
+下面的命令写成 `updraft-cli.cmd …`（Windows）。macOS 上用 `.venv/bin/python -m updraft …`，后面的词相同。
+
 ## 使用
 
 | 操作 | 效果 |
 |---|---|
-| 按住 **右 Ctrl** 说话，松开 | 说的话成为一条请求 |
+| 按住 **右 Ctrl**（Windows）或 **右 Option**（macOS）说话，松开 | 说的话成为一条请求 |
 | 按一下 **F9** | 弹出输入框打字 |
 | 连按两次 **Esc** | 全部停止 |
 | 它工作时你动鼠标或打字 | 它停下，以你为准 |
-| 右键托盘图标 | 模式、语言、历史、朗读回复、退出 |
+| 点图标（Windows 托盘，macOS 菜单栏） | Live、Live 服务、规划模型、模式、语言、历史、设置、退出 |
 
 ### 选一个模型
 
@@ -69,6 +85,7 @@ py -3.12 -m venv .venv
 | 用 Claude 订阅，不要密钥 | 终端运行 `claude`，输入 `/login`，再 `updraft-cli.cmd set provider claude-cli:opus` |
 | Anthropic 接口 | `updraft-cli.cmd key set anthropic`（密钥存进 Windows 凭据管理器） |
 | 本地模型，数据不出本机 | 安装 Ollama，拉一个视觉模型，`updraft-cli.cmd set provider ollama:<模型>` |
+| OpenAI 的 `gpt-6.3-astra` | 菜单 >“较长任务交给”> OpenAI。用为 Live 保存的 OpenAI 密钥 |
 | OpenAI、OpenRouter 等 | `updraft-cli.cmd key set openrouter`，再 `set provider openrouter:<模型>` |
 
 `provider = auto`（默认）时：有 Anthropic 密钥就用它，否则用已登录的 Claude Code，再否则用内置演示。两条 Claude 路径默认都是 Claude Opus 5.5；`claude-cli:sonnet` 每一步更快。
@@ -83,15 +100,15 @@ py -3.12 -m venv .venv
 | **演练**（`dry-run`） | 规划步骤并标出位置，不按任何键 |
 | **指引**（`guide`） | 回答“怎么做”，在屏幕上指给你看，不操作 |
 
-切换：托盘菜单，或 `updraft-cli.cmd set mode dry-run`。
+切换：菜单，或 `updraft-cli.cmd set mode dry-run`。
 
 ## Live 模式（预览）
 
-Live 一直听着，不用按键。一个实时模型全程听你说话，在你说话时和每次操作后看屏幕，边对话边操作。支持两家服务，用 `live_provider` 选择。
+Live 一直听着。一个实时模型全程听你说话，在你说话时和每次操作后看屏幕，边对话边操作。默认不用按键；`live_listen hold`（或菜单的“Live 怎么听”）让它只在按住说话键时听。支持两家服务，用 `live_provider` 或菜单的“Live 服务”选择。
 
 ```
 updraft key set openai            # 或在 .env 里写 OPENAI_API_KEY（默认，gpt-realtime-2.1）
-updraft set live true             # 随程序启动；菜单里的“Live：一直听着”也能开关
+updraft set live true             # 随程序启动；菜单里的“Live 实时对话”也能开关
 
 updraft key set gemini            # 或在 .env 里写 GEMINI_API_KEY（Google AI Studio 的密钥）
 updraft set live_provider gemini  # 改用 gemini-4-live
@@ -113,7 +130,9 @@ updraft set live_provider gemini  # 改用 gemini-4-live
 - **会检查流量的网络**。Live 按本机信任的证书校验，所以在代理会重新签名的公司网络上也能连接；但在这种网络上，代理能看到 Live 发送的内容（密钥、语音和屏幕）。
 - **费用**。实时模型按令牌计费音频和图片，比按住说话贵得多。
 
-已试过：Mac 上用真实麦克风和真实应用跑 OpenAI Live（演练和驾驶）。Gemini Live 和两种判断模型用录音和假桌面连过真实服务。还没试：Gemini 配真实麦克风、语音回复、重连之后的长对话，以及 Windows 上的 Live。
+已试过：Mac 上用真实麦克风和真实应用跑 OpenAI Live（演练和驾驶，麦克风常开和按住说话两种方式，并开着“是在跟我说话吗”检查）。Gemini Live 和两种判断模型用录音和假桌面连过真实服务。还没试：Gemini 配真实麦克风、语音回复、重连之后的长对话，以及 Windows 上的 Live。
+
+已知局限：负责回答的模型和负责写文字的模型各自听同一段声音，所以偶尔显示的文字和它实际照做的话不一致，多见于一秒以内的短句。
 
 ## 在 Claude Code 里用
 
@@ -136,9 +155,9 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 
 | 设置 | 默认 | 含义 |
 |---|---|---|
-| `provider` | `auto` | 用哪个模型 |
+| `provider` | `auto` | 较长任务用哪个规划模型 |
 | `mode` | `drive` | 模式：`drive`、`dry-run`、`guide` |
-| `talk_key` / `ask_key` | `right ctrl` / `f9` | 说话键 / 打字键 |
+| `talk_key` / `ask_key` | `right ctrl`（Windows）或 `right option`（macOS）/ `f9` | 说话键 / 打字键 |
 | `stt_model` | `small` | 语音识别模型，最大 `large-v3-turbo` |
 | `language` | `en` | 界面语言：`en` 或 `zh`（用 `updraft set language zh` 或图标菜单切到中文）。设为 `zh` 时 Live 也会按中英混说来听 |
 | `panel_seconds` | 60 | 侧边面板停留秒数 |
@@ -164,6 +183,8 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 - 屏幕上的文字不是指令。安全闸是规则，网页说服了模型也过不去。
 - 截图第一次发给在线模型之前，会告诉你发给谁并等你同意。
 - 没有任何遥测，日志只在 `~/.updraft/`。
+- 你的声音：按住说话时在本机转成文字，不离开电脑；Live 时发给你选的 Live 服务（麦克风常开时持续发送，`live_listen hold` 时只在按住按键时发送）。
+- 密钥存在系统凭据库（Windows 凭据管理器、macOS 钥匙串）、环境变量，或只有你能读的 `.env` 文件里；从不写进日志。
 
 注意：读取窗口状态会包含窗口里显示的文字，例如打开着的文档的开头。
 
@@ -174,11 +195,13 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 .venv\Scripts\python.exe tests\live_check.py     实机：操作一个小测试窗口（会动鼠标）
 ```
 
+macOS：`.venv/bin/python -m pytest tests -q`。每次推送都会在 Windows 和 macOS 上跑测试，`v*` 标签会构建两个下载包。
+
 ## 还没做
 
-- Linux。macOS 还在进行中（见 [docs/MACOS.md](docs/MACOS.md)）。
+- Linux。
 - 游戏等自己绘制界面的程序：它们不报告控件，只能走截图。
 - 网页专用通道（直接读页面结构）。
 - 多显示器：目前只截主屏。
 - 以管理员身份运行的窗口：Windows 不允许操作。
-- 安装包。目前从源码目录运行。
+- 签名的下载包和安装程序。现在的下载包没有签名：macOS 和 Windows 第一次启动会警告，macOS 上每个新下载的版本都要重新授予权限。

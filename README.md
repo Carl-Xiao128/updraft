@@ -11,24 +11,33 @@ Freefall. Not a port of either.
 [简体中文说明](README.zh-CN.md) · [Architecture](docs/ARCHITECTURE.md) ·
 [Development](docs/DEVELOPMENT.md) · [macOS](docs/MACOS.md)
 
-**Status:** works on Windows 11. macOS: runs, including Live mode with real clicks and keys; still being tried out. See [docs/MACOS.md](docs/MACOS.md) for setup and permissions. Live mode has not been run on Windows yet.
+**Status:** downloads for macOS (Apple Silicon) and Windows x64 are on the
+[releases page](https://github.com/Carl-Xiao128/updraft/releases). Push to talk works on Windows 11.
+On macOS the app, the setup window and Live mode are in daily use with a real microphone and real
+apps. The Windows download and Live mode on Windows are built and tested automatically but have not
+been tried by a person yet. See [docs/MACOS.md](docs/MACOS.md) for macOS setup and permissions.
 
 ## What it does
 
 - **Voice or typed requests.** Hold a key and speak (speech is turned into
   text on your PC), or tap a key and type.
 - **Live mode (preview).** Or just talk: a realtime model (OpenAI or Google
-  Gemini) keeps listening and acts while you speak. See [Live mode](#live-mode-preview).
+  Gemini) listens and acts while you speak, all the time or only while you
+  hold the talk key. See [Live mode](#live-mode-preview).
 - **Three modes.** Drive really does it (the default), Dry-run shows what it
   would do, Guide only explains and points.
 - **Reads programs directly.** Window titles, controls and their contents come
-  from Windows UI Automation, so most results are confirmed without a
+  from the system's accessibility interface (UI Automation on Windows,
+  Accessibility on macOS), so most results are confirmed without a
   screenshot. Pictures are used when a program reports nothing about itself.
 - **A safety gate that is rules, not a model.** It asks before anything that
   cannot be undone, never reads or types passwords, and stops when you touch
   the mouse or press Esc twice.
 - **Live record.** A side panel, a history window and `updraft watch` show
-  every request, action and reply.
+  every request, action and reply. The panel can be dragged, folded away and
+  shows in your own screenshots.
+- **A choice of models.** Live runs on OpenAI or Google; longer jobs go to
+  Claude or OpenAI's `gpt-6.3-astra`. Both are picked in the menu.
 - **Tool server for Claude Code** (MCP): `look`, `read_text`, `click`,
   `type_text`, `press_keys`, `scroll`, `drag`, `open_target`.
 - **Interface in English or Simplified Chinese.**
@@ -57,8 +66,10 @@ with the OpenAI key you already gave. Any other model is set by hand: `updraft s
 
 ## Install from source
 
-Needs Windows 10/11 and Python 3.11 or newer. A GPU is optional (speech to
+Needs Python 3.11 or newer on Windows 10/11 or macOS. A GPU is optional (speech to
 text is faster with one).
+
+Windows:
 
 ```powershell
 git clone https://github.com/Carl-Xiao128/updraft.git
@@ -71,15 +82,29 @@ With an NVIDIA GPU, install `".[dev,gpu]"` instead.
 
 Then double-click `Updraft.cmd`. An icon appears in the tray.
 
+macOS (details and permissions in [docs/MACOS.md](docs/MACOS.md)):
+
+```
+git clone https://github.com/Carl-Xiao128/updraft.git
+cd updraft
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m updraft doctor --ask     # what is missing, and asks for the permissions
+.venv/bin/python -m updraft                  # the menu bar app
+```
+
+The commands below are written as `updraft-cli.cmd …` (Windows). On macOS use
+`.venv/bin/python -m updraft …` with the same words after it.
+
 ## Use it
 
 | Do this | What happens |
 |---|---|
-| Hold **Right Ctrl**, speak, let go | Your words become a request |
+| Hold **Right Ctrl** (Windows) or **Right Option** (macOS), speak, let go | Your words become a request |
 | Tap **F9** | A box to type a request |
 | Press **Esc twice** | Everything stops |
 | Move the mouse or type while it works | It stops: your input wins |
-| Right-click the tray icon | Mode, language, history, spoken replies, quit |
+| Click the icon (tray on Windows, menu bar on macOS) | Live, Live service, planner, mode, language, history, setup, quit |
 
 ### Give it a model
 
@@ -90,6 +115,7 @@ Then double-click `Updraft.cmd`. An icon appears in the tray.
 | Your Claude plan, no API key | Run `claude` in a terminal, type `/login`, then `updraft-cli.cmd set provider claude-cli:opus` |
 | Anthropic API | `updraft-cli.cmd key set anthropic` (the key goes to Windows Credential Manager) |
 | A local model, nothing leaves the PC | Install Ollama, pull a vision model, `updraft-cli.cmd set provider ollama:<model>` |
+| OpenAI's `gpt-6.3-astra` | Menu > "Longer jobs go to" > OpenAI. Uses the OpenAI key saved for Live |
 | OpenAI, OpenRouter, any compatible server | `updraft-cli.cmd key set openrouter`, then `set provider openrouter:<model id>` |
 
 With `provider = auto` (the default) Updraft uses an Anthropic key if there is
@@ -107,7 +133,7 @@ A key in the environment wins over the file, and the file over the credential st
 | **Dry-run** | Plans the steps and shows where it would act. Presses nothing. |
 | **Guide** | Answers "how do I…?", points and draws on screen. Never acts. |
 
-Switch in the tray menu, or `updraft-cli.cmd set mode dry-run`.
+Switch in the menu, or `updraft-cli.cmd set mode dry-run`.
 
 ### Instant commands
 
@@ -120,13 +146,15 @@ click, double click, right click, again, a little more.
 
 Live keeps listening. One realtime model hears you the whole time, looks at the
 screen when you speak and after each action, and acts while the conversation goes
-on. No key to hold. Two services are supported; `live_provider` picks one.
+on. By default there is no key to hold; `live_listen hold` (or the menu's "Live listens")
+makes it hear you only while you hold the talk key. Two services are supported; `live_provider`
+picks one, and so does the menu's "Live service".
 
 OpenAI (`gpt-realtime-2.1`, the default):
 
 ```
 updraft key set openai        # or set OPENAI_API_KEY
-updraft set live true         # on at start; the menu's "Live: keep listening" switches it too
+updraft set live true         # on at start; the menu's "Live" switches it too
 ```
 
 Or Google's Gemini Live (`gemini-4-live`), with a key from Google AI Studio:
@@ -161,7 +189,7 @@ Google's free tier, what you send is used to improve Google's products; the paid
 - **What leaves the computer.** While Live is on: your microphone, continuously, and a
   picture of the screen with the names of the controls in the front window. Updraft asks
   before the first time. Push to talk keeps your voice on the computer; Live does not.
-- **Answers** are written on screen. `updraft set live_voice true` has the model speak
+- **Answers** are written in the side panel. `updraft set live_voice true` has the model speak
   (use `live_headphones true` with headphones, so it can hear you while it talks).
 - **Cost.** A realtime model bills audio and pictures by the token and costs far more
   than push to talk. `updraft set live_model gpt-realtime-2.1-mini` is cheaper and chattier.
@@ -182,9 +210,14 @@ Google's free tier, what you send is used to improve Google's products; the paid
   network the proxy can read what Live sends (your key, voice and screen).
 
 What has been tried: OpenAI Live on a Mac with a real microphone and real apps, in dry-run
-and drive. Gemini Live and both decision models against the real services with a recorded
-voice and a stand-in desktop. Not yet: Gemini with a real microphone, spoken answers, the
-"for me?" check against the real service, sessions past a reconnect, and any of it on Windows.
+and drive, with the open microphone and with hold to talk, and with the "for me?" check on.
+Gemini Live and both decision models against the real services with a recorded voice and a
+stand-in desktop. Not yet: Gemini with a real microphone, spoken answers, sessions past a
+reconnect, and any of it on Windows.
+
+Known limit: the model that answers and the model that writes the transcript hear the same
+sound separately, so now and then the words shown are not the words acted on, mostly on clips
+of a second or less.
 
 ## Use it from Claude Code
 
@@ -227,9 +260,9 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `provider` | `auto` | `demo`, `anthropic:<model>`, `claude-cli:<model>`, `openai:<model>`, `openrouter:<model>`, `ollama:<model>`, `compatible:<model>` |
+| `provider` | `auto` | The planner for longer jobs: `demo`, `anthropic:<model>`, `claude-cli:<model>`, `openai:<model>`, `openrouter:<model>`, `ollama:<model>`, `compatible:<model>` |
 | `mode` | `drive` | `drive`, `dry-run`, `guide` |
-| `talk_key` / `ask_key` | `right ctrl` / `f9` | Hold to talk / tap to type |
+| `talk_key` / `ask_key` | `right ctrl` (Windows) or `right option` (macOS) / `f9` | Hold to talk / tap to type |
 | `stt_model` | `small` | faster-whisper model, up to `large-v3-turbo` |
 | `stt_language` | empty | Empty detects the language; or `en`, `zh`, … |
 | `language` | `en` | Interface language: `en` or `zh`. With `zh`, Live is also told to expect Mandarin mixed with English |
@@ -276,10 +309,11 @@ Start with Windows: run `autostart-on.ps1` (undo with `autostart-off.ps1`).
 
 | What | Where it goes |
 |---|---|
-| Your voice | Nowhere: turned into text on your PC |
+| Your voice, push to talk | Nowhere: turned into text on your computer |
+| Your voice, Live | The Live service you picked: all the time with the open microphone, only while you hold the key with `live_listen hold` |
 | The window's text and control names, sometimes a screenshot, your request | The model you picked, each time you ask. Nothing while idle. |
 | Password field contents | Never read |
-| API keys | Windows Credential Manager or your environment; never in files or logs |
+| API keys | The system's credential store (Windows Credential Manager, macOS Keychain), your environment, or a `.env` file only you can read; never in logs |
 
 Note that reading a window's state includes the text shown in it, for example
 the start of an open document.
@@ -291,12 +325,16 @@ the start of an open document.
 .venv\Scripts\python.exe tests\live_check.py     live: drives a small test window (moves the mouse)
 ```
 
+On macOS: `.venv/bin/python -m pytest tests -q`. Every push runs the tests on Windows and macOS,
+and a `v*` tag builds both downloads.
+
 ## Not built yet
 
-- Linux. macOS is in progress (see [docs/MACOS.md](docs/MACOS.md)).
+- Linux.
 - Games and other programs that draw their own interface: they report no
   controls, so only the screenshot path works there.
 - A dedicated channel for web pages (reading page structure directly).
 - More than one monitor: it captures the primary screen.
 - Windows running as administrator: Windows keeps them out of reach.
-- An installer. For now it runs from a checkout.
+- Signed downloads and an installer. The downloads are unsigned: macOS and Windows warn on
+  the first start, and on macOS a new download has to be given its permissions again.
