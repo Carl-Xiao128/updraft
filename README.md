@@ -1,4 +1,4 @@
-![Updraft Python edition, voice and screen assistance for macOS and Windows](docs/images/social-preview.png)
+![Updraft Python edition, an AI desktop agent for macOS and Windows that reads your screen and works across apps](docs/images/social-preview.png)
 
 # Updraft
 
