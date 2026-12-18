@@ -1,5 +1,6 @@
 # PyInstaller recipe for Updraft: `pyinstaller packaging/updraft.spec` from the checkout.
-# macOS: dist/Updraft.app (a menu bar app, no Dock icon). Windows: dist/Updraft/Updraft.exe.
+# macOS: dist/Updraft.app (a menu bar app, no Dock icon).
+# Windows: dist/Updraft/Updraft.exe (the tray app) and updraft-cli.exe (the commands).
 # Unsigned. On macOS the privacy permissions belong to the app's signature, so an unsigned
 # build may need them granted again after each rebuild.
 import sys
@@ -24,7 +25,12 @@ a = Analysis([str(root / "packaging" / "updraft_app.py")], pathex=[str(root)], d
              excludes=["pytest"])          # history.py needs tkinter on every system
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Updraft", console=False, upx=False)
-coll = COLLECT(exe, a.binaries, a.datas, name="Updraft", upx=False)
+programs = [exe]
+if not mac:
+    # A Windows program without a console window cannot print to a terminal, so the commands
+    # (doctor, set, run ...) get a second program next to it that can: updraft-cli.exe.
+    programs.append(EXE(pyz, a.scripts, [], exclude_binaries=True, name="updraft-cli", console=True, upx=False))
+coll = COLLECT(*programs, a.binaries, a.datas, name="Updraft", upx=False)
 if mac:
     app = BUNDLE(coll, name="Updraft.app", bundle_identifier="app.updraft.Updraft", version=__version__,
                  info_plist={

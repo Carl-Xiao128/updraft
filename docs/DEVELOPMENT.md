@@ -30,7 +30,7 @@ pyinstaller --noconfirm packaging/updraft.spec
 ```
 
 macOS: `dist/Updraft.app` (about 340 MB, a menu bar app with no Dock icon). Drag it to
-Applications. Windows: `dist\Updraft\Updraft.exe`; the same recipe, not yet built or tried there.
+Applications. Windows: `dist\Updraft\Updraft.exe` and `updraft-cli.exe`; the same recipe, not yet built or tried there.
 
 - The app is one program. `Updraft` alone starts the menu bar app; `Updraft doctor`, `Updraft set ...`
   work as with `python -m updraft`; `--fx` and `--mcp` start its interface process and the tool server.
@@ -42,6 +42,20 @@ Applications. Windows: `dist\Updraft\Updraft.exe`; the same recipe, not yet buil
   credential store (`Updraft key set openai`).
 - An app started from Finder has a short search path, so `claude` is also looked for in the usual
   install folders (`~/.local/bin`, `/opt/homebrew/bin`, ...).
+
+## Releasing
+
+1. Set the new version in `updraft/__init__.py` and `pyproject.toml`, and commit.
+2. Tag that commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+
+`.github/workflows/release.yml` then runs the tests and the build on a Mac and a Windows
+machine and attaches `Updraft-<version>-macos-arm64.dmg` and `Updraft-<version>-windows-x64.zip`
+to a GitHub release. It refuses a tag that does not match the version in the code. "Run workflow"
+on the Actions page builds both without releasing (once the workflow is on the default branch);
+the files are kept 14 days as run artifacts.
+
+The Windows zip holds `Updraft.exe` (the tray app, no console window) and `updraft-cli.exe`
+(the commands: `updraft-cli doctor`). Both builds are unsigned, and the Windows one has not been run.
 
 CI runs the unit tests on Windows and macOS for every push
 (`.github/workflows/tests.yml`). On macOS they import the macOS backend; the tests themselves use the
