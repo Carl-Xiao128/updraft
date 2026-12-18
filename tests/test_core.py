@@ -1,6 +1,8 @@
 import os, tempfile
 os.environ["UPDRAFT_HOME"] = tempfile.mkdtemp(prefix="updraft-test-")
 
+import time
+
 import pytest
 from updraft import instant, platform, safety, screen
 from updraft.agent import Agent
@@ -709,3 +711,24 @@ def test_mac_opens_the_settings_page_once_and_only_known_pages(monkeypatch):
 def test_every_platform_answers_the_permission_questions():
     from updraft.platform import unsupported
     assert unsupported.request_permissions() == [] and unsupported.open_settings("Accessibility") is False
+
+
+def test_after_a_confirmation_the_agent_waits_for_the_keyboard_to_be_back_in_its_field():
+    """Our own dialog holds the keyboard while it is answered. Typing must wait until the field that
+    had it has it again, or the text lands in the dialog and the step still reports ok."""
+    d = FakeDesktop([el(1, "Edit", "Search")])
+    back_at = [0.0]
+    d.focus_info = lambda: ("Edit", "Search", "") if time.monotonic() >= back_at[0] else ("Window", "Updraft needs your OK", "")
+    typed_at = []
+    real = d.type_text
+    d.type_text = lambda *a, **k: (typed_at.append(time.monotonic()), real(*a, **k))[1]
+
+    def confirm(question, *a, **k):
+        back_at[0] = time.monotonic() + 0.3                # the dialog gives the keyboard back a moment after the answer
+        return True
+    a = Agent({"mode": "drive", "confirm_risky": True}, d, None, confirm=confirm)
+    a.view()
+    steps, stopped = a.lines(['type "hello\\n"'], "type hello and press enter")
+    assert steps == ['type "hello\\n" -> ok'] and not stopped, (steps, stopped)
+    assert back_at[0] > 0, "the gate did not ask"
+    assert typed_at and typed_at[0] >= back_at[0]

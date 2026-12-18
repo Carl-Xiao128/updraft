@@ -121,6 +121,10 @@ def _wake(app, pid: int) -> None:
         _woken.add(pid)
         AXUIElementSetMessagingTimeout(app, 1.0)
         AXUIElementSetAttributeValue(app, "AXManualAccessibility", True)
+        # Chrome and other Chromium browsers keep the page's own controls (a site's search box, its
+        # buttons) to themselves until this is set; the call reports an error there and works anyway.
+        # The page's controls show up a second or two later.
+        AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface", True)
 
 
 def _roots(app) -> list:

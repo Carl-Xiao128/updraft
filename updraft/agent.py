@@ -441,14 +441,29 @@ class Agent:
     def _ask(self, question: str) -> bool:
         self.ui.status("paused", question)
         before = self.desktop.foreground().get("hwnd")
+        focus = self._focus()
         ok = bool(self.confirm and self.confirm(question))
         if ok and before and not self._return_front(before):
             raise Stop("error", "The window in front changed while you were answering, "
                                 "so Updraft did not act.")
+        if ok and focus:
+            # The window can be back in front before the keyboard is back in its field: our dialog held
+            # the keyboard, and what is typed in that gap goes nowhere.
+            deadline = time.monotonic() + 1.2
+            while self._focus() != focus and time.monotonic() < deadline:
+                time.sleep(0.05)
         # answering used the mouse or keyboard: that is not a takeover
         self._expect_pointer = None
         self._acting_since = time.monotonic() if self._acting_since else 0.0
         return ok
+
+    def _focus(self) -> tuple:
+        """(kind, name) of the control that has the keyboard, or () when the desktop cannot say."""
+        try:
+            info = self.desktop.focus_info() if hasattr(self.desktop, "focus_info") else ()
+            return tuple(info[:2]) if info and (info[0] or info[1]) else ()
+        except Exception:
+            return ()
 
     def _return_front(self, hwnd) -> bool:
         """A dialog of ours took the focus: wait for (and help) the window that had it to get it back."""

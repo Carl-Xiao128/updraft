@@ -266,6 +266,20 @@ def main() -> int:
             except Exception as e:
                 print(f"toFront: {e!r}", file=sys.stderr, flush=True)
 
+        @Slot(QObject)
+        def letGo(self, window) -> None:
+            """A dialog was answered: give the keyboard back now, not when its closing animation ends.
+            The answer releases the agent, and what it types in the next moment went to this window."""
+            if not MAC:
+                return
+            try:
+                ns = mac_window(window)
+                if ns is not None:
+                    ns.orderOut_(None)
+                give_back(force=True)
+            except Exception as e:
+                print(f"letGo: {e!r}", file=sys.stderr, flush=True)
+
         def _mac_front(self, window, hwnd: int) -> None:
             """macOS: a program takes the keyboard as a whole. Remember who had it, take it, and hand
             it back when this window closes, so what the person asked for lands where they were."""
@@ -300,9 +314,9 @@ def main() -> int:
             window.raise_()
             window.requestActivate()
 
-    def give_back() -> None:
+    def give_back(force: bool = False) -> None:
         front, front_before["app"] = front_before["app"], None
-        if front is not None and not any(w.isVisible() and w is not window for w in app.topLevelWindows()):
+        if front is not None and (force or not any(w.isVisible() and w is not window for w in app.topLevelWindows())):
             import AppKit
             front.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
 

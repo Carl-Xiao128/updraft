@@ -91,6 +91,7 @@ QtObject {
         function answer(ok) {
             if (!pending) return
             pending = false; countdown.stop()
+            bridge.letGo(cw)                 // before the answer: what Updraft types next must not land here
             bridge.confirmAnswer(reqId, ok)
             cCard.shownIn = false; hideLater.restart()
         }
