@@ -1,54 +1,84 @@
-# macOS port plan
+# Updraft on macOS
 
-Nothing here is built. This is the map for doing it.
+The macOS backend is written and runs. Parts of it have not yet been tried
+with the system permissions granted: the list at the end says which.
 
-## What already runs anywhere
+## Set up
 
-`agent.py`, `grammar.py`, `instant.py`, `safety.py`, `providers.py`,
-`config.py`, `i18n.py`, `screen.py` (mss and Pillow), `mcp_server.py`, the Qt
-Quick interface (`fx.py`, `*.qml`), speech to text (faster-whisper, CPU or
-Metal via another backend), and all unit tests that use `FakeDesktop`.
+Needs Python 3.11 or newer.
 
-## What has to be written
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+.venv/bin/python -m updraft doctor --ask
+```
 
-| Windows today | macOS equivalent | Notes |
-|---|---|---|
-| `win.py` input (SendInput) | Quartz `CGEventCreateMouseEvent` / `CGEventCreateKeyboardEvent` (pyobjc) | Needs the Accessibility permission |
-| `win.py` keyboard hook (WH_KEYBOARD_LL) | `CGEventTap` | Needs Input Monitoring permission; Right Ctrl is not on every Mac keyboard, pick another default talk key |
-| `win.py` front window, process | `NSWorkspace.frontmostApplication`, `CGWindowListCopyWindowInfo` | |
-| `win.py` `screen_sample` | `CGDisplayCreateImage` scaled down, or ScreenCaptureKit | Needs Screen Recording permission |
-| `win.py` `ChangeWatch` (WinEvents) | `AXObserver` notifications (`AXValueChanged`, `AXFocusedUIElementChanged`, `AXWindowCreated`) | Per application, not global: observe the front app and re-attach when it changes |
-| `elements.py` (UI Automation) | Accessibility API: `AXUIElementCopyAttributeValue` over the front app's tree | Roles map: AXButton, AXTextField, AXStaticText…; secure fields are `AXSecureTextField` and must never be read |
-| `desktop.open` | `open -a <App>`, `open <url>`, `open <folder>` | Re-do the allow and refuse lists in `safety.py` for macOS (Terminal, osascript, shells) |
-| `voice.py` spoken replies (SAPI) | `NSSpeechSynthesizer` or `say` | |
-| `fx.py` overlay hidden from capture, DLL policy | `NSWindow.sharingType = .none`; no DLL policy needed | |
-| Tray icon (pystray) | pystray works on macOS; check it from a bundled app | |
-| Key names (`ctrl+s`) | Map `ctrl` to `cmd` where the instant commands mean the platform shortcut | |
-| Credential store | keyring already uses the macOS Keychain | |
-| Autostart | A LaunchAgent plist | |
+`doctor --ask` has macOS show its own prompts for what is missing. macOS
+gives each permission to the app that starts Python (Terminal, iTerm, your
+editor), not to Updraft itself. In System Settings > Privacy & Security turn
+that app on under:
 
-## Suggested order
+| Permission | Needed for |
+|---|---|
+| Accessibility | sending clicks and keys, reading buttons and fields |
+| Input Monitoring | the talk key and Esc twice |
+| Screen & System Audio Recording | seeing other programs' windows |
 
-1. Split `win.py` and `elements.py` behind a small platform package
-   (`updraft/platform/windows.py`, `updraft/platform/macos.py`) chosen in
-   `desktop.py`. Keep `Desktop`'s methods as the contract; `tests/fakes.py`
-   already defines what the agent needs from it.
-2. macOS: capture, front window, input. Run `updraft run "scroll down"` in
-   dry-run, then drive.
-3. Accessibility tree for `elements.py`: snapshot, read, password detection.
-4. The tool server then works unchanged (`look`, `expect`, `read_text`).
-5. Keyboard tap, voice, tray, interface process.
-6. Permissions onboarding: `updraft doctor` should name each missing macOS
-   permission (Accessibility, Input Monitoring, Screen Recording, Microphone).
-7. Packaging: a signed and notarized `.app`. Without it macOS attributes the
-   permissions to the terminal that started Python.
+Quit and reopen that app afterwards, then run `doctor` again. The microphone
+prompt appears the first time you talk.
 
-## Known differences to plan for
+## Use it
 
-- Retina screens: points and pixels differ by a scale factor. `screen.py`
-  already converts between screen and picture coordinates; the factor must
-  enter there once.
-- Electron and some cross-platform apps expose a sparse accessibility tree
-  until asked (`AXManualAccessibility`).
-- CI: add `macos-latest` to the test matrix as soon as step 1 lands, so the
-  shared code stays importable on both systems.
+```bash
+.venv/bin/python -m updraft run "scroll down" --mode dry-run   # shows, presses nothing
+.venv/bin/python -m updraft                                    # the menu bar app
+```
+
+Hold **right Option** to talk, **F9** to type a request, **Esc twice** to stop.
+Or turn on Live (`updraft set live true`, or the menu) and just talk; the README's
+Live section covers the two services and their keys.
+Change keys with `updraft set talk_key "right cmd"`. The menu bar icon has the
+same menu as the Windows tray icon; a menu bar manager may tuck a new icon
+into its hidden section.
+
+## How it differs from Windows
+
+- `cmd` is written `cmd`, `command` or `win` in the grammar; `option` is `alt`.
+  The model is told it is on a Mac and to use cmd shortcuts.
+- A program is identified by its bundle id (`com.apple.finder`), which is what
+  the safety rules match.
+- Positions are points, not pixels. The screen picture is taken at point
+  size, so a position in the picture is a position on the screen.
+- The interface is always the Qt process (`fx.py`), driven by
+  `overlay_fx.FxOverlay` on the AppKit loop. There is no Tk fallback.
+- Controls come from the Accessibility API (`platform/macos_elements.py`),
+  mapped to the same type names the Windows side uses. Secure text fields are
+  never read. Electron and Chromium apps are asked to switch their
+  accessibility tree on (`AXManualAccessibility`).
+- `open` starts apps from the Applications folders, web addresses and the
+  usual home folders. Nothing else.
+- Spoken replies use the `say` command.
+
+## Checked on a real Mac (macOS 27, Apple silicon)
+
+- Unit tests pass.
+- `doctor` reports each permission and how to fix it.
+- A dry-run request end to end; the menu bar app starts and stops with Ctrl+C.
+- The glow, capsule, side panel, marks and speech bubble draw correctly.
+- The confirm dialog appears; no answer counts as no; only a click on Allow is a yes.
+- Without Accessibility, every input call refuses with a message naming the permission.
+- With the three permissions granted: `doctor` reports them, reads the controls of the
+  window in front (99 in an Electron app) and the keyboard hook works.
+- One real Live session in drive mode with a real microphone: a click on a numbered control,
+  a key combination (`cmd+m`) and opening an app all ran; the Live bar's Stop and Off buttons work.
+- Turning Live off closes the side panel.
+
+## Not yet checked (needs the permissions granted)
+
+- Typing, drag and scroll direction; clicks and keys beyond the one session above.
+- How complete control reading is in browsers and other apps.
+- The talk key and Esc twice arriving through the event tap, in real use.
+- Change events (`AXObserver`) arriving after an action.
+- The overlay being left out of the screen picture sent to the model.
+- The ask box and history window taking and giving back the keyboard.
+- Speech to text, spoken replies, more than one display, start at login.

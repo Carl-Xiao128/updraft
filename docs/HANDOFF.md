@@ -68,6 +68,27 @@ not used.
 - General preference: fast and stable end to end, no superfluous interface
   elements, answers in Simplified Chinese.
 
+## Second session (December 2026, on a Mac)
+
+1. **Platform split**: `win.py` and `elements.py` became `updraft/platform/`
+   (`windows*.py`, `macos*.py`, `common.py`, `unsupported.py`). Only
+   `platform/__init__.py` asks which system this is.
+2. **macOS backend**: Quartz input, an event tap for the keys, the Accessibility
+   API for controls, the Qt interface on the AppKit loop, a menu bar icon.
+3. **Live mode** (`live.py`): a realtime model that keeps listening, after
+   studying Freefall. Tools `look`, `act`, `check`, `task`; `act` runs the same
+   command lines through the same gate. A Live bar with Stop and Off.
+4. **Two Live services** (`livewire.py`): OpenAI Realtime and Gemini Live, and
+   two decision models (`decide.py`). `live_provider` and `decide_provider` pick.
+5. **Defaults changed**: mode is `drive`; the Claude paths use Opus 5.5.
+6. **Keys in `.env`**, read without putting them in the environment.
+
+Decisions worth knowing: the "was that for me?" check cannot hold a Gemini reply
+(Gemini answers the moment you pause), so it is OpenAI-only; doing it on Gemini
+means taking over turn detection. Live trusts the system certificate store so it
+works behind a re-signing proxy. The Windows side has only run the unit tests
+since the split, and Live has never run on Windows.
+
 ## Open items
 
 - Not verified: real voice end to end after the last changes, autostart after
@@ -88,6 +109,5 @@ python3 -m venv .venv
 .venv/bin/python -m pytest tests -q
 ```
 
-Some tests may fail on macOS at first because `win.py` uses Windows calls at
-import time. Making the shared code import cleanly on macOS is step 1 of
-`MACOS.md` (the platform split), and adding `macos-latest` to CI keeps it so.
+The tests pass on macOS since the platform split, and CI runs them on both systems.
+`MACOS.md` has the permissions to grant and what has been checked.

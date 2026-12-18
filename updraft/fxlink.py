@@ -22,6 +22,7 @@ class Fx:
         self.ready = False             # its windows are up and it is taking messages
         self.on_ready = None           # (seconds, why) -> None: it came up, or was given up on (why set)
         self.on_ask = None             # (text) -> None: what was typed into the ask box
+        self.on_live = None            # (what) -> None: a button on the Live bar: "stop" or "off"
         self.spectrum_fn = None        # () -> 40 values 0..1
         self.level_fn = None           # () -> microphone level 0..1
 
@@ -35,7 +36,7 @@ class Fx:
             log = open(self.log_path, "a", encoding="utf-8") if self.log_path else subprocess.DEVNULL
             self.proc = subprocess.Popen(
                 [sys.executable, "-X", "utf8", "-m", "updraft.fx"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=log, text=True, encoding="utf-8", creationflags=0x08000000)       # no console window
+                stderr=log, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))       # no console window
         except Exception as error:
             self.proc = None
             self.why = f"could not launch: {error!r}"
@@ -94,6 +95,8 @@ class Fx:
                 self._answered.notify_all()
         elif m.get("t") == "ask" and self.on_ask:
             self.on_ask(str(m.get("text", "")))
+        elif m.get("t") == "live_button" and self.on_live:
+            self.on_live(str(m.get("what", "")))
 
     def confirm(self, question: str, yes: str, no: str, timeout: float, title: str, note: str) -> bool | None:
         """The person's answer; False if they do not answer in time; None if the window could not be shown."""

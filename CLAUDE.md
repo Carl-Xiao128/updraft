@@ -1,8 +1,8 @@
 # Updraft: notes for Claude Code
 
-Updraft is a voice and screen agent for Windows, plus an MCP tool server that
+Updraft is a voice and screen agent for Windows and macOS, plus an MCP tool server that
 lets Claude Code operate the desktop. Read `docs/ARCHITECTURE.md` first, then
-`docs/DEVELOPMENT.md`. The macOS port plan is `docs/MACOS.md`, and
+`docs/DEVELOPMENT.md`. macOS setup and state are in `docs/MACOS.md`, and
 `docs/HANDOFF.md` records what was built, the decisions and what the owner wants next.
 
 ## Working here
@@ -17,7 +17,8 @@ lets Claude Code operate the desktop. Read `docs/ARCHITECTURE.md` first, then
 ## Rules of the code
 
 - The agent reaches the system only through `desktop.py`. Platform code lives
-  in `win.py` and `elements.py` (Windows today).
+  in `updraft/platform/` (`windows*.py`, `macos*.py`; `unsupported.py`
+  everywhere else). Only `platform/__init__.py` asks which system this is.
 - Every action goes through `safety.py`. A new action needs a test showing the
   gate can refuse it.
 - Password fields are never read or typed into. Keys, typed text and screen
@@ -31,7 +32,18 @@ lets Claude Code operate the desktop. Read `docs/ARCHITECTURE.md` first, then
 - Windows 11: working. Voice, typed requests, three modes, side panel, history,
   GPU interface process, MCP server with text-first `look`, `expect`
   read-back, `read_text`.
-- Not built: macOS/Linux, a web-page channel, a picture path for games
+- macOS: backend written; dry-run, doctor, the interface, the menu bar app and Live run with
+  the permissions granted. One real Live session clicked, pressed keys and opened an app.
+  Typing, drag, scroll and the talk key in real use are not checked (`docs/MACOS.md`).
+- Gemini Live (`livewire.py`, `live_provider = gemini`): works against Google's real service
+  with a recorded voice (English and Chinese) and the fake desktop. Not tried with a real microphone,
+  spoken answers, or sessions longer than a minute (resumption after the 10-minute socket limit).
+- Live mode (`live.py`, `decide.py`): OpenAI Live has run on a Mac with a real microphone and
+  real apps. Both decision models answer against the real services. Not tried: spoken answers,
+  the "for me?" gate against the real service, or anything Live on Windows.
+- Defaults: mode `drive`; planner Claude Opus 5.5 (`anthropic:` and `claude-cli:`).
+- The split Windows backend has only been run against the unit tests since the move.
+- Not built: a Linux backend, a web-page channel, a picture path for games
   (changed-region capture plus local text recognition), multi-monitor,
   installer and release workflow.
 - Not verified on a real machine: autostart after reboot, drag and scroll
@@ -39,7 +51,6 @@ lets Claude Code operate the desktop. Read `docs/ARCHITECTURE.md` first, then
 
 ## Next steps, in the order that makes sense
 
-1. Platform split (`updraft/platform/`) so macOS can be added without touching the agent.
-2. macOS backend following `docs/MACOS.md`.
-3. Web-page channel and the picture path for programs that report no controls.
-4. Packaging and a tag-triggered release.
+1. Run Live and the live checks on Windows; on macOS try Gemini Live with a real microphone and the unchecked input paths.
+2. Web-page channel and the picture path for programs that report no controls.
+3. Packaging and a tag-triggered release.

@@ -31,7 +31,7 @@ flowchart TD
    `click #7`, `type "text"`, `key ctrl+s`, `scroll`, `drag`, `open "app"`,
    `say`, `done`. Lines are executed as they stream in.
 5. **Gate.** `safety.py` decides allow, ask first or refuse, using rules only.
-6. **Act.** `win.py` sends real input (SendInput). Before each action the
+6. **Act.** The system backend (`platform/windows.py`) sends real input (SendInput). Before each action the
    agent checks that the target element is still where the model saw it and
    that the person has not moved the pointer.
 7. **Settle.** The agent waits until the screen has changed and gone quiet,
@@ -76,8 +76,14 @@ flowchart LR
 | `safety.py` | The gate: allow, ask first, refuse; cleaning of screen text |
 | `providers.py` | Models: Anthropic API, Claude CLI (pre-warmed), OpenAI-compatible, demo |
 | `desktop.py` | One object for everything the agent does to the desktop |
-| `win.py` | Windows only: input, keyboard hook, windows, screen sample, change events |
-| `elements.py` | Windows only: UI Automation elements, text, reading a control |
+| `platform/__init__.py` | Chooses the backend for this system: `system` and `elements` |
+| `platform/common.py` | Shared by every backend: `Element`, the keyboard-watch rules, the change record |
+| `platform/windows.py` | Windows only: input, keyboard hook, windows, screen sample, change events, starting programs |
+| `platform/windows_elements.py` | Windows only: UI Automation elements, text, reading a control |
+| `platform/unsupported.py` | Any other system: same names, finds nothing, refuses to act |
+| `live.py` | Live mode: one realtime session (microphone in, tool calls out); its `act` tool runs command lines through `Agent.lines` and the gate |
+| `livewire.py` | The message formats of the two realtime services (OpenAI Realtime, Gemini Live) behind one set of calls; `live_provider` picks one |
+| `decide.py` | Yes/no judgments from a small fast model (OpenAI `gpt-6-luna` or Google `gemini-decision-2`; `decide_provider` picks, `auto` follows Live): "has this happened?", "was that for me?" |
 | `screen.py` | Capture and scaling; coordinates between screen and model picture |
 | `voice.py` | Microphone, speech to text, spoken replies |
 | `overlay.py` | The on-screen companion; chooses the GPU process or Tk |
@@ -86,9 +92,13 @@ flowchart LR
 | `mcp_server.py` | Tool server for Claude Code |
 | `config.py`, `i18n.py` | Settings in `~/.updraft/config.json`; interface texts |
 
-Only `win.py`, `elements.py`, parts of `voice.py` (spoken replies) and
-`fx.py` (overlay protection) are tied to Windows. Everything else reaches the
-system through `desktop.py`. That boundary is what a macOS port replaces.
+Only the two Windows modules in `platform/`, parts of `voice.py` (spoken
+replies), `fx.py` (overlay protection) and the Tk drawing (`overlay.py`,
+`capsule.py`, `panel.py`, `glow.py`) are tied to Windows. The agent reaches the
+system only through `desktop.py`; the app, the command line and the tool
+server also use `platform.system` for the keyboard watch and start-up. macOS
+has its own pair, `platform/macos.py` and `platform/macos_elements.py`, and
+draws through `overlay_fx.py` (the Qt process only); see `docs/MACOS.md`.
 
 ## Knowing what happened without a picture
 
@@ -97,7 +107,7 @@ The tool server confirms results in this order, cheapest first:
 1. **Read back.** After an action it reads the window title, the focused
    control and its contents, the element list and the window's text, and
    reports the difference. With `expect`, it polls this state for up to 2 s.
-2. **System events.** `win.ChangeWatch` listens to Windows accessibility
+2. **System events.** `ChangeWatch` (in the system backend) listens to Windows accessibility
    events (window to front, created, value changed, …) to know when the
    desktop has reacted and gone quiet.
 3. **Screen sample.** A 172x72 sample of the screen, compared before and

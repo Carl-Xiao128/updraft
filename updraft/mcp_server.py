@@ -17,16 +17,17 @@ import sys
 import threading
 import time
 
-from . import config, safety, win
+from . import config, safety
 from .agent import Agent, Stop
 from .i18n import L, set_language
 from .instant import quote
+from .platform import describe, system
 from .providers import Provider
 
 VERSION = "0.1"
 
 INSTRUCTIONS = (
-    "Updraft operates the Windows PC of the person you are working for: the real desktop they are "
+    f"Updraft operates the {system.SYSTEM_NAME} of the person you are working for: the real desktop they are "
     "sitting at. It reads the state of programs directly, so you rarely need a picture. Call `look` "
     "first: it returns, as text, the window in front, what has the keyboard, the numbered on-screen "
     "elements and the text the window shows. Each action returns what CHANGED (window, focus, elements "
@@ -78,7 +79,8 @@ TOOLS = [
                        "field given as element. A line break in the text presses Enter.",
           {"text": {"type": "string"}, "element": ELEMENT, "look_after": AFTER, "expect": EXPECT, "image": IMAGE, "request": REQUEST},
           ("text",)),
-    _tool("press_keys", "Press one key combination, for example ctrl+s, alt+f4, win, enter.",
+    _tool("press_keys", "Press one key combination, for example ctrl+s, alt+f4, win, enter"
+          + (" (on this Mac: cmd+s, cmd+q; cmd is also written win)." if system.SYSTEM_NAME == "Mac" else "."),
           {"keys": {"type": "string"}, "look_after": AFTER, "expect": EXPECT, "image": IMAGE, "request": REQUEST}, ("keys",)),
     _tool("scroll", "Turn the mouse wheel at a point.",
           {"x": XY, "y": XY, "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
@@ -116,7 +118,7 @@ class _Screen:
     def pids(self) -> set[int]:
         """The processes that draw Updraft's own windows: their changes are not the desktop's."""
         fx = self.fx
-        return win.child_pids(fx.proc.pid) if fx and fx.proc else set()
+        return system.child_pids(fx.proc.pid) if fx and fx.proc else set()
 
     def status(self, state: str, text: str = "") -> None:
         fx = self._link()
@@ -169,9 +171,9 @@ class Server:
         self.stopped = False                       # the person pressed Esc twice
         self.watch = self.changes = None
         if watch:
-            self.watch = win.KeyboardWatch(0, 0, self._on_stop, lambda down: None, lambda: None)
+            self.watch = system.KeyboardWatch(0, 0, self._on_stop, lambda down: None, lambda: None)
             self.watch.start()
-            self.changes = win.ChangeWatch()
+            self.changes = system.ChangeWatch()
             self.changes.start()
         self.agent = Agent(self.cfg, desktop, _NoModel(), ui=self.screen, confirm=self.screen.confirm,
                            watch=self.watch, log_dir=config.HOME / "runs")
@@ -199,7 +201,6 @@ class Server:
         """fresh: the client asked to look, so where the pointer is now is taken as the new starting
         point. A look Updraft takes itself after acting keeps watching for the person taking over."""
         from . import screen as scr
-        from .elements import describe
         d, tier = self.desktop, self.agent.provider.tier
         self.elements = d.elements()
         state = self._read_state()
@@ -435,7 +436,7 @@ def main() -> int:
     out = open(sys.stdout.fileno(), "w", encoding="utf-8", newline="\n", closefd=False)
     sys.stdout = sys.stderr
     stdin = open(sys.stdin.fileno(), "r", encoding="utf-8", closefd=False)
-    win.set_dpi_aware()
+    system.prepare_process()
     server = None
     try:
         for line in stdin:

@@ -12,6 +12,7 @@ from .i18n import L  # noqa: E402
 import ctypes
 import os
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
@@ -25,17 +26,20 @@ STATE_WORD = {"listening": "Listening", "thinking": "Thinking", "working": "Work
               "paused": "Paused", "error": "Problem", "done": "Done", "idle": ""}
 FONT = "Segoe UI"
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.GetParent.argtypes = (wt.HWND,)
-user32.GetParent.restype = wt.HWND
-user32.GetWindowLongPtrW.argtypes = (wt.HWND, ctypes.c_int)
-user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
-user32.SetWindowLongPtrW.argtypes = (wt.HWND, ctypes.c_int, ctypes.c_ssize_t)
-user32.SetWindowDisplayAffinity.argtypes = (wt.HWND, wt.DWORD)
-user32.SetForegroundWindow.argtypes = (wt.HWND,)
-user32.GetForegroundWindow.restype = wt.HWND
-user32.AttachThreadInput.argtypes = (wt.DWORD, wt.DWORD, wt.BOOL)
-user32.GetWindowThreadProcessId.argtypes = (wt.HWND, ctypes.POINTER(wt.DWORD))
+# The drawing here is Windows only for now (docs/MACOS.md, step 5). Elsewhere the module still
+# imports, so the app's shared code and its tests load; making an Overlay there fails.
+user32 = ctypes.WinDLL("user32", use_last_error=True) if sys.platform == "win32" else None
+if user32 is not None:
+    user32.GetParent.argtypes = (wt.HWND,)
+    user32.GetParent.restype = wt.HWND
+    user32.GetWindowLongPtrW.argtypes = (wt.HWND, ctypes.c_int)
+    user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    user32.SetWindowLongPtrW.argtypes = (wt.HWND, ctypes.c_int, ctypes.c_ssize_t)
+    user32.SetWindowDisplayAffinity.argtypes = (wt.HWND, wt.DWORD)
+    user32.SetForegroundWindow.argtypes = (wt.HWND,)
+    user32.GetForegroundWindow.restype = wt.HWND
+    user32.AttachThreadInput.argtypes = (wt.DWORD, wt.DWORD, wt.BOOL)
+    user32.GetWindowThreadProcessId.argtypes = (wt.HWND, ctypes.POINTER(wt.DWORD))
 
 
 def _hwnd(widget) -> int:
@@ -57,6 +61,9 @@ def _force_foreground(hwnd: int) -> None:
 
 class Overlay:
     def __init__(self) -> None:
+        if user32 is None:
+            from .platform import Unsupported
+            raise Unsupported(f"Updraft's on-screen interface is not built for this system yet ({sys.platform}).")
         self.q: queue.Queue = queue.Queue()
         front = user32.GetForegroundWindow()     # creating our window must not steal the focus
         self.root = tk.Tk()
@@ -109,6 +116,7 @@ class Overlay:
         fx.spectrum_fn = lambda: self.spectrum_fn() if self.spectrum_fn else []
         fx.level_fn = lambda: self.level_fn() if self.level_fn else 0.0
         fx.on_ask = self._asked
+        fx.on_live = lambda what: getattr(self, "on_live", None) and self.on_live(what)
         fx.on_ready = lambda seconds, why: self.fx_note and self.fx_note(seconds, why)
         if fx.start(wait=0):               # no waiting here: until it is up, the built-in drawing is used
             self.fx = fx
@@ -129,6 +137,12 @@ class Overlay:
             timer = threading.Timer(0.35, on_text, args=(text.strip(),))
             timer.daemon = True
             timer.start()
+
+    def live(self, on: bool, phase: str = "", mode: str = "") -> None:
+        """Show or hide the Live bar (drawn by the animation process only)."""
+        if self.fx and self.fx.ready:
+            self._sync_fx()
+            self.fx.send(t="live", on=bool(on), phase=phase, mode=mode)
 
     def show_history(self) -> bool:
         """Open the history window in the animation process. False: it is not available."""

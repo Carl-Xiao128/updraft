@@ -143,7 +143,7 @@ class Transcriber:
 
 
 class Speaker:
-    """Spoken replies with the Windows voice. Off unless turned on."""
+    """Spoken replies with the system voice. Off unless turned on."""
 
     def __init__(self) -> None:
         self._voice = None
@@ -153,6 +153,14 @@ class Speaker:
         threading.Thread(target=self._say, args=(text,), daemon=True).start()
 
     def _say(self, text: str) -> None:
+        from .platform import system
+        if hasattr(system, "say"):                 # macOS: the system's own speech program
+            try:
+                self.stop()
+                self._voice = system.say(text)
+            except Exception:
+                pass
+            return
         try:
             import comtypes
             import comtypes.client
@@ -164,10 +172,18 @@ class Speaker:
         except Exception:
             pass
 
+    def busy(self) -> bool:
+        """Whether it is speaking now (known only for the system speech program)."""
+        v = self._voice
+        return bool(v is not None and hasattr(v, "poll") and v.poll() is None)
+
     def stop(self) -> None:
         v = self._voice
         if v is not None:
             try:
+                if hasattr(v, "terminate"):
+                    v.terminate()
+                    return
                 v.Speak("", 1 | 2)
             except Exception:
                 pass

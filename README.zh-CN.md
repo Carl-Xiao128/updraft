@@ -1,17 +1,18 @@
 # Updraft
 
-说话，它来点。Windows 上的语音加屏幕助手：你说要做什么，模型读取屏幕状态，Updraft 替你移动鼠标、敲键盘。它同时是一个工具服务，Claude Code 可以通过它直接操作桌面。
+说话，它来点。Windows 和 macOS 上的语音加屏幕助手：你说要做什么，模型读取屏幕状态，Updraft 替你移动鼠标、敲键盘。它同时是一个工具服务，Claude Code 可以通过它直接操作桌面。
 
 原创代码，思路参考 OpenAI Skydive 和开源的 Freefall，不是它们的移植版。
 
-[English](README.md) · [架构](docs/ARCHITECTURE.md) · [开发说明](docs/DEVELOPMENT.md) · [macOS 移植计划](docs/MACOS.md)
+[English](README.md) · [架构](docs/ARCHITECTURE.md) · [开发说明](docs/DEVELOPMENT.md) · [macOS](docs/MACOS.md)
 
-**状态：** Windows 11 可用。macOS 还没做，见移植计划。
+**状态：** Windows 11 可用。macOS：已能运行（包括 Live 模式下的真实点击和按键），仍在试用中，安装和权限见 [docs/MACOS.md](docs/MACOS.md)。Live 模式还没有在 Windows 上跑过。
 
 ## 能做什么
 
 - **语音或打字下指令**。按住按键说话（语音在本机转成文字），或按一下按键打字。
-- **三种模式**。演练只展示会做什么，驾驶真的操作，指引只讲解和指给你看。
+- **Live 模式（预览）**。也可以直接说话：一个实时模型（OpenAI 或 Google Gemini）一直听着，边听边操作。见下面的“Live 模式”。
+- **三种模式**。驾驶真的操作（默认），演练只展示会做什么，指引只讲解和指给你看。
 - **直接读取程序状态**。窗口标题、控件和内容来自 Windows 界面自动化，大多数结果不用截图就能确认；程序不报告自身信息时才用截图。
 - **安全闸是规则，不是模型**。不可撤销的操作先问你，从不读取或输入密码，你一动鼠标或连按两次 Esc 就停。
 - **实时记录**。侧边面板、历史窗口和 `updraft watch` 显示每一条请求、操作和回复。
@@ -52,15 +53,49 @@ py -3.12 -m venv .venv
 | 本地模型，数据不出本机 | 安装 Ollama，拉一个视觉模型，`updraft-cli.cmd set provider ollama:<模型>` |
 | OpenAI、OpenRouter 等 | `updraft-cli.cmd key set openrouter`，再 `set provider openrouter:<模型>` |
 
+`provider = auto`（默认）时：有 Anthropic 密钥就用它，否则用已登录的 Claude Code，再否则用内置演示。两条 Claude 路径默认都是 Claude Opus 5.5；`claude-cli:sonnet` 每一步更快。
+
+密钥也可以写在源码目录的 `.env` 文件里（参考 `.env.example`，git 不会提交它）。环境变量优先于这个文件，文件优先于系统凭据库。
+
 ### 模式
 
 | 模式 | 作用 |
 |---|---|
-| **演练**（默认，`dry-run`） | 规划步骤并标出位置，不按任何键 |
-| **驾驶**（`drive`） | 使用真实的鼠标和键盘 |
+| **驾驶**（默认，`drive`） | 使用真实的鼠标和键盘；不可撤销的操作仍然先问你 |
+| **演练**（`dry-run`） | 规划步骤并标出位置，不按任何键 |
 | **指引**（`guide`） | 回答“怎么做”，在屏幕上指给你看，不操作 |
 
-切换：托盘菜单，或 `updraft-cli.cmd set mode drive`。
+切换：托盘菜单，或 `updraft-cli.cmd set mode dry-run`。
+
+## Live 模式（预览）
+
+Live 一直听着，不用按键。一个实时模型全程听你说话，在你说话时和每次操作后看屏幕，边对话边操作。支持两家服务，用 `live_provider` 选择。
+
+```
+updraft key set openai            # 或在 .env 里写 OPENAI_API_KEY（默认，gpt-realtime-2.1）
+updraft set live true             # 随程序启动；菜单里的“Live：一直听着”也能开关
+
+updraft key set gemini            # 或在 .env 里写 GEMINI_API_KEY（Google AI Studio 的密钥）
+updraft set live_provider gemini  # 改用 gemini-4-live
+```
+
+| | OpenAI | Gemini |
+|---|---|---|
+| 模型 | `gpt-realtime-2.1` | `gemini-4-live` |
+| 是非判断 | `gpt-6-luna` | `gemini-decision-2` |
+| 回复 | 文字，或语音 | 只有语音（`live_voice` 关闭时只显示文字） |
+| “是在跟我说话吗”检查 | 可用（`live_for_me`） | 做不到 |
+| 长时间使用 | 一次连接约一小时 | 一次连接约 10 分钟，对话会接续 |
+
+- **安全不变**。模型碰不到电脑：它写的命令行和规划器一样，每一行都过同一道安全闸、同一种模式。发送、删除、付款等仍然先问你，密码框从不读写。
+- **Live 条**。屏幕顶部的小条显示 Live 在做什么（在听、正在听你说、思考中、执行中）和当前模式，带两个按钮：**停止** 和 **关闭 Live**。它不会出现在发给模型的截图里。
+- **停下来**。说“停”、按 Live 条上的停止、连按两次 Esc、按说话键，或者直接打断它。说“关闭 Live”或按关闭按钮结束 Live。
+- **哪些内容会离开电脑**。Live 开着时：麦克风的声音（持续），以及屏幕截图和最前面窗口里控件的名称。第一次开启前会先问你。按住说话的方式语音留在本机，Live 不是。
+- **Gemini 免费层**：你发送的内容会被 Google 用于改进其产品，付费层不会。
+- **会检查流量的网络**。Live 按本机信任的证书校验，所以在代理会重新签名的公司网络上也能连接；但在这种网络上，代理能看到 Live 发送的内容（密钥、语音和屏幕）。
+- **费用**。实时模型按令牌计费音频和图片，比按住说话贵得多。
+
+已试过：Mac 上用真实麦克风和真实应用跑 OpenAI Live（演练和驾驶）。Gemini Live 和两种判断模型用录音和假桌面连过真实服务。还没试：Gemini 配真实麦克风、语音回复、重连之后的长对话，以及 Windows 上的 Live。
 
 ## 在 Claude Code 里用
 
@@ -84,12 +119,16 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 | 设置 | 默认 | 含义 |
 |---|---|---|
 | `provider` | `auto` | 用哪个模型 |
-| `mode` | `dry-run` | 模式 |
+| `mode` | `drive` | 模式：`drive`、`dry-run`、`guide` |
 | `talk_key` / `ask_key` | `right ctrl` / `f9` | 说话键 / 打字键 |
 | `stt_model` | `small` | 语音识别模型，最大 `large-v3-turbo` |
 | `language` | `zh` | 界面语言：`zh` 或 `en` |
 | `panel_seconds` | 60 | 侧边面板停留秒数 |
 | `pointer_dot` | `false` | 是否显示操作位置的小圆点 |
+| `live` | `false` | 随程序启动 Live |
+| `live_provider` / `live_model` | `openai` / 空 | `openai` 或 `gemini`；模型留空用该服务的默认 |
+| `live_voice` | `false` | 语音回复 |
+| `decide_provider` | `auto` | 谁来回答是非判断；`auto` 跟随 Live |
 
 用 `updraft-cli.cmd set <设置> <值>` 修改，`updraft-cli.cmd config` 查看。开机自启：运行 `autostart-on.ps1`（取消用 `autostart-off.ps1`）。
 
@@ -113,7 +152,7 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 
 ## 还没做
 
-- macOS 和 Linux。
+- Linux。macOS 还在进行中（见 [docs/MACOS.md](docs/MACOS.md)）。
 - 游戏等自己绘制界面的程序：它们不报告控件，只能走截图。
 - 网页专用通道（直接读页面结构）。
 - 多显示器：目前只截主屏。

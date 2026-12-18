@@ -48,6 +48,7 @@ Window {
     Connections {
         target: bridge
         function onConfig(l, secs, glow) { root.lang = l; root.panelSeconds = secs; root.glowOn = glow }
+        function onLive(isOn, phase, mode) { root.liveOn = isOn }
         function onSpectrum(v, lv) { root.spec = v; root.level = lv }
         function onStatus(s, t) {
             if (s === "idle") { capsule.shown = false; return }
@@ -64,6 +65,7 @@ Window {
         function onClearInk() { inkLayer.wipe(); say.shown = false }
     }
     readonly property real dpr: Screen.devicePixelRatio
+    property bool liveOn: false      // Live keeps listening: nothing is held down, so nothing is "let go"
     Timer { id: capHide; onTriggered: capsule.shown = false }
 
     // Lay out every font and symbol once at start-up. The first use of a font, or of a symbol
@@ -386,7 +388,7 @@ Window {
                     Timer { interval: 1000; repeat: true; running: capsule.listening; onTriggered: capTimer.secs += 1 }
                     Connections { target: capsule; function onListeningChanged() { if (capsule.listening) capTimer.secs = 0 } }
                 }
-                Text { anchors.right: parent.right; text: root.tr("松开结束", "let go to finish"); color: "#8f98ad"
+                Text { anchors.right: parent.right; text: root.liveOn ? root.tr("说完停一下", "pause when done") : root.tr("松开结束", "let go to finish"); color: "#8f98ad"
                        font.family: root.cn; font.pixelSize: 11 }
             }
 
@@ -528,7 +530,8 @@ Window {
                 width: parent.width; height: panel.hearing ? 34 : 0; clip: true
                 Behavior on height { NumberAnimation { duration: 200 } }
                 Rectangle { x: 25; y: 9; width: 10; height: 10; radius: 5; color: "#ff5c7a" }
-                Text { x: 52; y: 4; text: root.tr("正在听…  松开右 Ctrl 结束", "Listening…  let go of Right Ctrl to finish")
+                Text { x: 52; y: 4; text: root.liveOn ? root.tr("正在听…  说完停一下就行", "Listening…  just pause when you are done")
+                                         : root.tr("正在听…  松开按键结束", "Listening…  let go of the key to finish")
                        color: "#eef0f5"; font.family: root.cn; font.pixelSize: 15 }
             }
             Text { x: 52; visible: panel.hidden > 0; height: visible ? implicitHeight + 8 : 0

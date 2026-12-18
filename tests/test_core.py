@@ -2,7 +2,7 @@ import os, tempfile
 os.environ["UPDRAFT_HOME"] = tempfile.mkdtemp(prefix="updraft-test-")
 
 import pytest
-from updraft import instant, safety, screen
+from updraft import instant, platform, safety, screen
 from updraft.agent import Agent
 from updraft.grammar import LineSplitter, ParseError, parse_keys, parse_line
 from updraft.safety import ALLOW, CONFIRM, DENY, Context, check
@@ -347,10 +347,13 @@ def test_shell_detection_uses_the_window_class():
 
 def test_esc_twice_and_talk_key():
     import time
-    from updraft import win
+    from updraft.platform.common import KeyEvents
+
+    class Keys(KeyEvents):          # the rules every system's keyboard watch shares, with Windows' key codes
+        escape = 0x1B
     events = []
-    w = win.KeyboardWatch(0xA3, 0x78, lambda: events.append("stop"),
-                          lambda d: events.append(("talk", d)), lambda: events.append("ask"))
+    w = Keys(0xA3, 0x78, lambda: events.append("stop"),
+             lambda d: events.append(("talk", d)), lambda: events.append("ask"))
     w._fire = lambda fn, *a: fn(*a)
     w._event(0x1B, True); w._event(0x1B, False)
     assert events == []
@@ -587,3 +590,98 @@ def test_history_records_and_groups(tmp_path, monkeypatch):
     for t in ["show history", "历史记录", "打开历史", "看一下历史记录。"]:
         assert SHOW_HISTORY.match(t), t
     assert not SHOW_HISTORY.match("打开历史文件夹里的报告")
+
+
+def test_this_systems_backend_has_every_name_the_shared_code_uses():
+    from updraft.platform import elements, system
+    for name in ("prepare_process", "KEY_NAMES", "key_code", "cursor_pos", "move_to", "click", "drag", "scroll",
+                 "press", "type_text", "modifiers_held", "foreground", "bring_front", "screen_size",
+                 "screen_sample", "child_pids", "already_running", "installed_apps", "launch",
+                 "KeyboardWatch", "ChangeWatch"):
+        assert hasattr(system, name), name
+    for name in ("init_thread", "snapshot", "last_texts", "still_there", "at_point", "focus_is_password",
+                 "focus_name", "read", "focus_info", "set_value"):
+        assert hasattr(elements, name), name
+
+
+def test_a_system_without_a_backend_refuses_to_act_and_says_why():
+    from updraft.platform import Unsupported, unsupported
+    with pytest.raises(Unsupported, match="only Windows and macOS"):
+        unsupported.click(10, 10)
+    watch = unsupported.KeyboardWatch(0, 0, lambda: None, lambda down: None, lambda: None)
+    watch.start()
+    assert not watch.alive and unsupported.snapshot() == [] and not unsupported.init_thread()
+
+
+# ------------------------------------------------------------- macOS rules
+
+def test_mac_gate_asks_before_keys_that_close_quit_or_delete():
+    for line in ("key cmd+q", "key cmd+w", "key cmd+backspace"):
+        assert check(A(line), Context(mode="drive", process="com.apple.textedit")).outcome == CONFIRM, line
+    assert check(A("key cmd+c"), Context(mode="drive", process="com.apple.textedit")).outcome == ALLOW
+
+
+def test_mac_gate_asks_before_typing_into_a_terminal_or_launcher():
+    for process in ("com.apple.terminal", "com.googlecode.iterm2", "com.apple.spotlight"):
+        ctx = Context(mode="drive", process=process)
+        assert check(A('type "rm -rf ~"'), ctx).outcome == CONFIRM, process
+        assert check(A("key enter"), ctx).outcome == CONFIRM, process
+    assert check(A('type "hello"'), Context(mode="drive", process="com.apple.textedit")).outcome == ALLOW
+
+
+def test_mac_gate_never_opens_shells_or_scripts():
+    for name in ("Terminal", "Script Editor", "iTerm", "/Users/me/run.command", "/Users/me/setup.sh", "osascript"):
+        said = Context(mode="drive", request=f"open {name}")       # even when the person's words name it
+        assert check(A(f'open "{name}"'), said).outcome == DENY, name
+    assert check(A('open "Notes"'), Context(mode="drive", request="open notes")).outcome == ALLOW
+
+
+def test_mac_gate_asks_before_opening_things_in_finder():
+    finder = dict(mode="drive", process="com.apple.finder")
+    assert check(A("key cmd+o"), Context(**finder)).outcome == CONFIRM
+    assert check(A("key cmd+down"), Context(**finder)).outcome == CONFIRM
+    assert check(A("click 1 1 double"), Context(target_name="holiday", **finder)).outcome == CONFIRM
+    assert check(A("click 1 1"), Context(target_name="Installer.app", **finder)).outcome == CONFIRM
+    assert check(A("key cmd+o"), Context(mode="drive", process="com.apple.textedit")).outcome == ALLOW
+
+
+def test_cmd_and_option_are_names_for_the_same_keys():
+    assert parse_keys("cmd+shift+t") == parse_keys("win+shift+t") == parse_keys("command+shift+t")
+    assert parse_keys("option+a") == parse_keys("alt+a")
+
+
+def test_mac_shortcuts_all_parse():
+    for line in instant._MAC.values():
+        assert line is None or parse_line(line) is not None
+
+
+@pytest.mark.skipif(platform.name != "macos", reason="the macOS backend imports macOS libraries")
+def test_mac_backend_key_names_and_talk_key():
+    from updraft.platform import macos
+    assert macos._code_for("a") == (0, False) and macos._code_for("A") == (0, True)
+    assert macos._code_for("!")[1] is True and macos._code_for("enter") == (36, False)
+    with pytest.raises(ValueError):
+        macos._code_for("é")
+    seen = []
+    talk, ask = macos.key_code("right option", "right option"), macos.key_code("f9", "f9")
+    w = macos.KeyboardWatch(talk, ask, lambda: seen.append("stop"), lambda d: seen.append(("talk", d)), lambda: seen.append("ask"))
+    flag = macos._MODIFIER_FLAG[talk]
+    w._modifier(talk, flag); w._modifier(talk, 0)                  # held, then let go
+    assert seen == [("talk", True), ("talk", False)]
+    for name in ("SYSTEM_NAME", "PROMPT_NOTE", "SELECT_ALL", "PLAIN_APPS", "DEFAULT_KEYS", "loop", "overlay_class", "checks", "say"):
+        assert hasattr(macos, name), name
+
+
+def test_env_file_gives_only_api_keys_and_the_environment_wins(tmp_path, monkeypatch):
+    from updraft import config
+    f = tmp_path / ".env"
+    f.write_text('# a comment\nOPENAI_API_KEY="sk-from-file"\nexport ANTHROPIC_API_KEY=ak-file\nPATH=/evil\nUPDRAFT_HOME=/x\nOPENROUTER_API_KEY=\n')
+    assert config.read_env_file(f) == {"OPENAI_API_KEY": "sk-from-file", "ANTHROPIC_API_KEY": "ak-file"}
+    assert config.read_env_file(tmp_path / "missing") == {}
+    monkeypatch.setattr(config, "ENV_FILES", (f,))
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert config.get_key("openai") == "sk-from-file"
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-from-env")
+    assert config.get_key("openai") == "sk-from-env"
+    import os
+    assert "ak-file" not in os.environ.values()            # nothing leaks to programs Updraft starts

@@ -16,8 +16,10 @@ The app sends one JSON object per line on stdin:
   {"t": "confirm", "id": 1, "question": "...", "yes": "...", "no": "...", "timeout": 30, "title": "...", "note": "... %1 ..."}
   {"t": "ask", "title": "...", "prompt": "...", "hint": "..."}
   {"t": "history"}                                      {"t": "history_changed"}
+  {"t": "live", "on": true, "phase": "listening", "mode": "drive"}      (the Live bar)
 and reads answers, one JSON object per line, from stdout:
   {"t": "confirm", "id": 1, "ok": true}                 {"t": "ask", "text": "..."}
+  {"t": "live_button", "what": "stop"}                  (or "off")
 When stdin closes, the process ends.
 """
 from __future__ import annotations
@@ -32,13 +34,15 @@ import time
 from ctypes import wintypes as wt
 from pathlib import Path
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-user32.GetForegroundWindow.restype = wt.HWND
-user32.SetForegroundWindow.argtypes = (wt.HWND,)
-user32.AttachThreadInput.argtypes = (wt.DWORD, wt.DWORD, wt.BOOL)
-user32.GetWindowThreadProcessId.argtypes = (wt.HWND, ctypes.POINTER(wt.DWORD))
-user32.SetWindowDisplayAffinity.argtypes = (wt.HWND, wt.DWORD)
-user32.SetWindowPos.argtypes = (wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT)
+WINDOWS, MAC = sys.platform == "win32", sys.platform == "darwin"
+user32 = ctypes.WinDLL("user32", use_last_error=True) if WINDOWS else None
+if WINDOWS:
+    user32.GetForegroundWindow.restype = wt.HWND
+    user32.SetForegroundWindow.argtypes = (wt.HWND,)
+    user32.AttachThreadInput.argtypes = (wt.DWORD, wt.DWORD, wt.BOOL)
+    user32.GetWindowThreadProcessId.argtypes = (wt.HWND, ctypes.POINTER(wt.DWORD))
+    user32.SetWindowDisplayAffinity.argtypes = (wt.HWND, wt.DWORD)
+    user32.SetWindowPos.argtypes = (wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT)
 
 
 def edge_mask(w: int, h: int) -> str:
@@ -107,6 +111,30 @@ def force_foreground(hwnd: int) -> None:
         user32.SetForegroundWindow(hwnd)
 
 
+def mac_window(window):
+    """The NSWindow behind a Qt window."""
+    import objc
+    return objc.objc_object(c_void_p=int(window.winId())).window()
+
+
+def mac_overlay(window, clicks: bool = False) -> None:
+    """Make the full-screen layer what it is on Windows: above everything, on every desktop, never
+    in the way of a click, never hidden when another program is in front, and left out of captures."""
+    import AppKit
+    ns = mac_window(window)
+    if ns is None:
+        return
+    ns.setIgnoresMouseEvents_(not clicks)
+    ns.setHidesOnDeactivate_(False)
+    ns.setLevel_(AppKit.NSStatusWindowLevel + 1)
+    ns.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
+                              | AppKit.NSWindowCollectionBehaviorStationary
+                              | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
+                              | AppKit.NSWindowCollectionBehaviorIgnoresCycle)
+    if not os.environ.get("UPDRAFT_OVERLAY_CAPTURE"):
+        ns.setSharingType_(AppKit.NSWindowSharingNone)
+
+
 def history_payload() -> str:
     """The history file as the window wants it: rows newest session first, with totals."""
     from . import history
@@ -138,21 +166,24 @@ def main() -> int:
         import faulthandler
         faulthandler.dump_traceback_later(5, file=sys.stderr)
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
-    # Pace animations with Qt's own precise timer at the screen's refresh rate, not by waiting for the
-    # system's "screen refreshed" signal: when little else on the desktop is changing, Windows sends that
-    # signal in irregular bursts (measured here: gaps of 12 to 90 ms), and every animation stalls with it.
-    os.environ.setdefault("QSG_NO_VSYNC", "1")
-    try:
-        user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))     # per monitor, as Qt would set it
-    except Exception:
-        pass
-    mask = edge_mask(user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
-    from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
-    from PySide6.QtGui import QGuiApplication
+    mask = None
+    if WINDOWS:
+        # Pace animations with Qt's own precise timer at the screen's refresh rate, not by waiting for the
+        # system's "screen refreshed" signal: when little else on the desktop is changing, Windows sends that
+        # signal in irregular bursts (measured here: gaps of 12 to 90 ms), and every animation stalls with it.
+        os.environ.setdefault("QSG_NO_VSYNC", "1")
+        try:
+            user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))     # per monitor, as Qt would set it
+        except Exception:
+            pass
+        mask = edge_mask(user32.GetSystemMetrics(0), user32.GetSystemMetrics(1))
+    from PySide6.QtCore import Property, QObject, Qt, QTimer, QUrl, Signal, Slot
+    from PySide6.QtGui import QFont, QGuiApplication
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuick import QQuickWindow
     from . import history                                 # noqa: F401  (and everything it imports)
-    guarded = keep_overlays_out()                         # no imports of new extension modules after this line
+    guarded = keep_overlays_out() if WINDOWS else True    # Windows: no imports of new extension modules after this line
+    front_before = {"app": None}                          # macOS: the program that was in front before one of our windows
 
     out_lock = threading.Lock()
 
@@ -173,6 +204,7 @@ def main() -> int:
         ask = Signal(str, str, str)
         showHistory = Signal()
         historyChanged = Signal()
+        live = Signal(bool, str, str)
         langChanged = Signal()
         quit = Signal()
 
@@ -198,6 +230,10 @@ def main() -> int:
         def askSend(self, text: str) -> None:
             tell(t="ask", text=text)
 
+        @Slot(str)
+        def liveButton(self, what: str) -> None:
+            tell(t="live_button", what=what)
+
         @Slot(result=str)
         def historyData(self) -> str:
             try:
@@ -215,6 +251,9 @@ def main() -> int:
             """Give one of our windows the keyboard; optionally give it a dark title bar."""
             try:
                 hwnd = int(window.winId())
+                if MAC:
+                    self._mac_front(window, hwnd)
+                    return
                 if dark_frame and hwnd not in self._dark:
                     self._dark.add(hwnd)
                     dwm = ctypes.WinDLL("dwmapi")
@@ -222,28 +261,78 @@ def main() -> int:
                         dwm.DwmSetWindowAttribute(wt.HWND(hwnd), attr, ctypes.byref(ctypes.c_int(value)), 4)
                 if not os.environ.get("UPDRAFT_FX_NO_FOCUS"):          # tests: do not take the keyboard
                     window.requestActivate()
-                    force_foreground(hwnd)
+                    if WINDOWS:
+                        force_foreground(hwnd)
             except Exception as e:
                 print(f"toFront: {e!r}", file=sys.stderr, flush=True)
+
+        def _mac_front(self, window, hwnd: int) -> None:
+            """macOS: a program takes the keyboard as a whole. Remember who had it, take it, and hand
+            it back when this window closes, so what the person asked for lands where they were."""
+            import AppKit
+            if hwnd not in self._dark:
+                self._dark.add(hwnd)
+                window.visibleChanged.connect(lambda *_, w=window: None if w.isVisible() else give_back())
+            if os.environ.get("UPDRAFT_FX_NO_FOCUS"):
+                return
+            front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+            if front is not None and front.processIdentifier() != os.getpid():
+                front_before["app"] = front
+            AppKit.NSApp.activateIgnoringOtherApps_(True)
+            window.raise_()
+            window.requestActivate()
+
+    def give_back() -> None:
+        front, front_before["app"] = front_before["app"], None
+        if front is not None and not any(w.isVisible() and w is not window for w in app.topLevelWindows()):
+            import AppKit
+            front.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
 
     QQuickWindow.setDefaultAlphaBuffer(True)
     app = QGuiApplication(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
+    if MAC:
+        import AppKit
+        AppKit.NSApp.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)   # no Dock icon
+        for wanted, here in (("Microsoft YaHei UI", "PingFang SC"), ("Segoe UI", "Helvetica Neue"), ("Consolas", "Menlo")):
+            QFont.insertSubstitution(wanted, here)
+    if mask is None:
+        size = app.primaryScreen().size()
+        mask = edge_mask(size.width(), size.height())
     bridge = Bridge()
     engine = QQmlApplicationEngine()
     ctx = engine.rootContext()
     ctx.setContextProperty("bridge", bridge)
     ctx.setContextProperty("maskUrl", QUrl.fromLocalFile(mask))
     here = Path(__file__).parent
-    for name in ("overlay.qml", "dialogs.qml", "history.qml"):
+    for name in ("overlay.qml", "dialogs.qml", "history.qml", "livebar.qml"):
         before = len(engine.rootObjects())
         engine.load(QUrl.fromLocalFile(str(here / name)))
         if len(engine.rootObjects()) == before:
             return 2
     window = engine.rootObjects()[0]
+    if MAC:
+        # A Qt "tool" window is hidden by macOS whenever another program is in front: not this one.
+        window.setFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput
+                        | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint)
+        mac_overlay(window)
+        window.visibleChanged.connect(lambda: mac_overlay(window))     # Qt sets some of it again when it shows the window
     hwnd = int(window.winId())
-    if not os.environ.get("UPDRAFT_OVERLAY_CAPTURE"):
+    if WINDOWS and not os.environ.get("UPDRAFT_OVERLAY_CAPTURE"):
         user32.SetWindowDisplayAffinity(hwnd, 0x11)          # the overlay is never part of a screenshot
+    # The Live bar is ours too: it must stay above other programs, never take the keyboard, and
+    # never be in a picture sent to the model (a model that sees a Stop button may click it).
+    live_bar = engine.rootObjects()[3]
+    if MAC:
+        live_bar.setFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+                          | Qt.NoDropShadowWindowHint)
+        live_bar.visibleChanged.connect(lambda *_: mac_overlay(live_bar, clicks=True))
+    elif WINDOWS and not os.environ.get("UPDRAFT_OVERLAY_CAPTURE"):
+        live_bar.visibleChanged.connect(lambda *_: live_bar.isVisible()
+                                        and user32.SetWindowDisplayAffinity(int(live_bar.winId()), 0x11))
+    # Positions arrive in the system's own units: physical pixels on Windows, which the windows divide
+    # by the screen's scale; points on macOS, which need no dividing, so they are scaled up first.
+    unit = float(window.devicePixelRatio()) if MAC else 1.0
 
     stamps: dict[str, list[float]] = {}
     if os.environ.get("UPDRAFT_FX_STATS"):                   # frame timing, written to stderr at exit
@@ -251,8 +340,14 @@ def main() -> int:
             w.frameSwapped.connect(lambda n=name: stamps.setdefault(n, []).append(time.perf_counter()))
 
     def on_top() -> None:                                    # stay above newly opened windows, without focus
-        if window.isVisible():
+        if not window.isVisible():
+            return
+        if WINDOWS:
             user32.SetWindowPos(hwnd, wt.HWND(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+        elif MAC:
+            mac_overlay(window)
+        if MAC and live_bar.isVisible():
+            mac_overlay(live_bar, clicks=True)
 
     keep = QTimer()
     keep.timeout.connect(on_top)
@@ -272,11 +367,11 @@ def main() -> int:
             bridge.set_lang(str(m.get("lang", "zh")))
             bridge.config.emit(str(m.get("lang", "zh")), float(m.get("panel_seconds", 60)), bool(m.get("glow", True)))
         elif t == "dot":
-            bridge.dot.emit(float(m.get("x", 0)), float(m.get("y", 0)), str(m.get("label", "")))
+            bridge.dot.emit(float(m.get("x", 0)) * unit, float(m.get("y", 0)) * unit, str(m.get("label", "")))
         elif t == "say":
             bridge.say.emit(text)
         elif t == "ink":
-            bridge.ink.emit(str(m.get("kind", "")), [float(v) for v in m.get("coords", [])], str(m.get("label", "")))
+            bridge.ink.emit(str(m.get("kind", "")), [float(v) * unit for v in m.get("coords", [])], str(m.get("label", "")))
         elif t == "clear":
             bridge.clearInk.emit()
         elif t == "confirm":
@@ -284,6 +379,8 @@ def main() -> int:
                                 float(m.get("timeout", 30)), str(m.get("title", "")), str(m.get("note", "")))
         elif t == "ask":
             bridge.ask.emit(str(m.get("title", "")), str(m.get("prompt", "")), str(m.get("hint", "")))
+        elif t == "live":
+            bridge.live.emit(bool(m.get("on")), str(m.get("phase", "")), str(m.get("mode", "")))
         elif t == "history":
             bridge.showHistory.emit()
         elif t == "history_changed":

@@ -1,15 +1,38 @@
 """Windows plumbing through ctypes: DPI, synthetic input, the keyboard hook,
-and facts about the foreground window. Nothing here decides anything."""
+facts about the foreground window, and starting programs. Nothing here decides
+anything. Import it only on Windows: `updraft.platform` chooses."""
 from __future__ import annotations
 
 import ctypes
+import json
 import os
+import subprocess
 import threading
 import time
 from ctypes import wintypes as wt
 
+from .common import ChangeLog, KeyEvents, QueueLoop
+
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+SYSTEM_NAME = "Windows PC"
+PROMPT_NOTE = ""
+SELECT_ALL = (["ctrl", "home"], ["ctrl", "shift", "end"])     # Ctrl+A is not honoured by every text box
+PLAIN_APPS = frozenset({"notepad", "calc", "mspaint", "explorer", "snippingtool", "msedge", "chrome", "firefox", "code"})
+DEFAULT_KEYS = {"talk_key": "right ctrl", "ask_key": "f9"}
+loop = QueueLoop()             # unused here: the Tk overlay runs the main thread
+
+
+def overlay_class():
+    from ..overlay import Overlay
+    return Overlay
+
+
+def checks(ask: bool = False) -> list[tuple[bool, str, str]]:
+    """Permissions the system wants granted: none on Windows."""
+    return []
+
 
 ULONG_PTR = ctypes.c_size_t
 LRESULT = ctypes.c_ssize_t
@@ -84,7 +107,7 @@ VK = {
 }
 EXTENDED = {"delete", "insert", "home", "end", "pageup", "pagedown", "up", "down",
             "left", "right", "win", "apps", "printscreen"}
-VK_NAMES = {
+KEY_NAMES = {          # the keys a person may choose as talk key or ask key
     "right ctrl": 0xA3, "rctrl": 0xA3, "left ctrl": 0xA2, "right alt": 0xA5,
     "right shift": 0xA1, "caps lock": 0x14, "scroll lock": 0x91, "pause": 0x13,
     **{k: v for k, v in VK.items()},
@@ -92,7 +115,12 @@ VK_NAMES = {
 VK_ESCAPE = 0x1B
 
 
-def set_dpi_aware() -> None:
+def key_code(name: str, fallback: str) -> int:
+    """The code the keyboard watch reports for a key name from the settings."""
+    return KEY_NAMES.get(str(name).lower(), KEY_NAMES[fallback])
+
+
+def prepare_process() -> None:
     """Per-monitor DPI awareness, so every coordinate is a physical pixel."""
     try:
         user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
@@ -253,6 +281,14 @@ def foreground() -> dict:
             "process": process_name(pid.value), "class": cls.value}
 
 
+def bring_front(hwnd) -> None:
+    user32.SetForegroundWindow(hwnd)
+
+
+def screen_size() -> tuple[int, int]:
+    return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+
+
 def process_name(pid: int) -> str:
     h = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
     if not h:
@@ -269,22 +305,17 @@ def process_name(pid: int) -> str:
 
 # ---------------------------------------------------------------- hook
 
-class KeyboardWatch:
+class KeyboardWatch(KeyEvents):
     """A listen-only low-level keyboard hook on its own thread.
 
-    It never swallows a key. It reports: Esc pressed twice within a second,
-    the talk key going down and up, the ask key, and that the user typed.
-    Input Updraft posted itself (and any other injected input) is ignored.
+    It never swallows a key. What it reports is in `KeyEvents`. Input Updraft
+    posted itself (and any other injected input) is ignored.
     """
 
+    escape = VK_ESCAPE
+
     def __init__(self, talk_vk: int, ask_vk: int, on_stop, on_talk, on_ask):
-        self.talk_vk, self.ask_vk = talk_vk, ask_vk
-        self.on_stop, self.on_talk, self.on_ask = on_stop, on_talk, on_ask
-        self.last_user_key = 0.0
-        self.alive = False
-        self._esc_at = 0.0
-        self._talk_down = False
-        self.on_note = None        # optional: called with a short text for the app log
+        super().__init__(talk_vk, ask_vk, on_stop, on_talk, on_ask)
         self._thread_id = 0
         self._proc = HOOKPROC(self._callback)  # keep a reference
         self._thread = threading.Thread(target=self._run, name="updraft-keys", daemon=True)
@@ -326,39 +357,8 @@ class KeyboardWatch:
                 pass
         return user32.CallNextHookEx(None, code, wparam, lparam)
 
-    def _event(self, vk: int, down: bool) -> None:
-        now = time.monotonic()
-        # Modifier and function keys only, never letters or digits: enough to see which key arrived.
-        if self.on_note and down and (0x70 <= vk <= 0x87 or 0xA0 <= vk <= 0xA5 or vk in (0x10, 0x11, 0x12, 0x14)):
-            if vk != getattr(self, "_noted", None):
-                self._noted = vk
-                self._fire(self.on_note, f"key 0x{vk:02X} down")
-        if vk == self.talk_vk:
-            if down and not self._talk_down:
-                self._talk_down = True
-                self._fire(self.on_talk, True)
-            elif not down and self._talk_down:
-                self._talk_down = False
-                self._fire(self.on_talk, False)
-            return
-        if not down:
-            return
-        if vk == VK_ESCAPE:
-            if now - self._esc_at <= 1.0:
-                self._esc_at = 0.0
-                self._fire(self.on_stop)
-            else:
-                self._esc_at = now
-            return
-        if vk == self.ask_vk:
-            self._fire(self.on_ask)
-            return
-        self.last_user_key = now
-
-    @staticmethod
-    def _fire(fn, *args) -> None:
-        # Never do work inside the hook: Windows drops slow hooks.
-        threading.Thread(target=fn, args=args, daemon=True).start()
+    def _notable(self, vk: int) -> bool:
+        return 0x70 <= vk <= 0x87 or 0xA0 <= vk <= 0xA5 or vk in (0x10, 0x11, 0x12, 0x14)
 
 
 # ---------------------------------------------------------------- has the screen changed?
@@ -397,15 +397,6 @@ def screen_sample(w: int = 172, h: int = 72) -> bytes:
     return s.buf.raw
 
 
-def sample_difference(a: bytes, b: bytes) -> float:
-    """The share of cells, 0 to 1, that differ between two screen samples."""
-    import numpy as np
-    if a is None or b is None or len(a) != len(b):
-        return 1.0
-    x = np.frombuffer(a, dtype=np.uint32)
-    return float(np.count_nonzero(x != np.frombuffer(b, dtype=np.uint32))) / max(1, len(x))
-
-
 def child_pids(pid: int) -> set[int]:
     """The process and every process started by it, directly or not."""
     class Entry(ctypes.Structure):
@@ -440,7 +431,7 @@ EVENT_NAMES = {0x0003: "window to front", 0x8000: "created", 0x8001: "removed", 
                0x800D: "description changed", 0x800E: "value changed"}
 
 
-class ChangeWatch:
+class ChangeWatch(ChangeLog):
     """Hears what changes on the desktop, from every program: Windows tells accessibility tools when a
     window comes to the front, a control appears, a value or a name changes. Listening costs nothing while
     nothing happens, and says at once that something changed and what kind of thing, with no picture taken.
@@ -449,11 +440,10 @@ class ChangeWatch:
     and so are this program's own windows and those of the process ids in `ignore`.
     """
 
+    names = EVENT_NAMES
+
     def __init__(self) -> None:
-        self.alive = False
-        self.ignore: set[int] = set()
-        self._events: list[tuple[float, int, int]] = []     # (when, event, window)
-        self._lock = threading.Lock()
+        super().__init__()
         self._proc = WINEVENTPROC(self._callback)
         self._thread_id = 0
         self._thread = threading.Thread(target=self._run, name="updraft-changes", daemon=True)
@@ -477,10 +467,7 @@ class ChangeWatch:
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             if pid.value in self.ignore:
                 return
-        with self._lock:
-            self._events.append((time.monotonic(), int(event), int(hwnd or 0)))
-            if len(self._events) > 4000:
-                del self._events[:2000]
+        self._heard(event, hwnd)
 
     def _run(self) -> None:
         user32.SetWinEventHook.restype = wt.HANDLE
@@ -497,31 +484,35 @@ class ChangeWatch:
                 user32.UnhookWinEvent(wt.HANDLE(h))
         self.alive = False
 
-    def since(self, when: float) -> list[tuple[float, int, int]]:
-        with self._lock:
-            return [e for e in self._events if e[0] >= when]
 
-    def wait_quiet(self, since: float, most: float = 0.6, first: float = 0.25, quiet: float = 0.08) -> bool:
-        """Wait until the desktop has reacted and gone quiet. True: events were heard and then none for
-        `quiet` seconds (or `most` ran out). False: nothing at all was heard within `first` seconds, so
-        this program does not report its changes and the caller should look another way."""
-        start = time.monotonic()
-        while True:
-            now = time.monotonic()
-            events = self.since(since)
-            if events and now - events[-1][0] >= quiet:
-                return True
-            if not events and now - start >= first:
-                return False
-            if now - start >= most:
-                return bool(events)
-            time.sleep(0.005)
+# ---------------------------------------------------------------- one at a time, and starting programs
 
-    def summary(self, since: float) -> str:
-        counts: dict[str, int] = {}
-        for _when, event, _hwnd in self.since(since):
-            name = EVENT_NAMES.get(event, "other")
-            counts[name] = counts.get(name, 0) + 1
-        order = ("window to front", "created", "shown", "hidden", "removed", "focus moved", "value changed",
-                 "name changed", "state changed", "selection", "moved or resized", "reordered")
-        return ", ".join(f"{k} x{counts[k]}" for k in order if k in counts)
+def already_running() -> bool:
+    """One Updraft at a time: two would both listen for the talk key."""
+    ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\UpdraftSingleInstance")
+    return ctypes.windll.kernel32.GetLastError() == 183
+
+
+def installed_apps() -> list[tuple[str, str]]:
+    """(name, id) of every program in the Start menu."""
+    try:
+        p = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)
+        data = json.loads(p.stdout or "[]")
+        if isinstance(data, dict):
+            data = [data]
+        return [(str(d["Name"]), str(d["AppID"])) for d in data if d.get("Name") and d.get("AppID")]
+    except Exception:
+        return []
+
+
+def launch(command: list[str]) -> None:
+    """Start what `Desktop.resolve_open` chose: ["app", id], ["url", address] or ["path", folder or program]."""
+    kind, value = command
+    if kind == "app":
+        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + value])
+    else:
+        os.startfile(value)  # noqa: S606 - a URL, folder or allow-listed app only

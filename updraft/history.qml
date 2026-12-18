@@ -254,7 +254,7 @@ Window {
         NumberAnimation { id: detailIn; target: detail; property: "t"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic
                           onStarted: detail.contentY = 0 }
         Text { visible: !win.sel; x: 40; y: 60; width: parent.width - 80; wrapMode: Text.Wrap; color: "#7d8597"
-               text: win.tr("按住右 Ctrl 说话，或按 F9 输入，记录会出现在这里。", "Hold Right Ctrl to talk, or press F9 to type. Your requests will show up here.")
+               text: win.tr("直接说话（Live），或按住说话键、按 F9 输入，记录会出现在这里。", "Just talk (Live), hold the talk key, or press F9 to type. Your requests will show up here.")
                font.family: win.cn; font.pixelSize: 15 }
         Column {
             id: body

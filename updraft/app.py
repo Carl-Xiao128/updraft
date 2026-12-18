@@ -3,17 +3,21 @@ from __future__ import annotations
 
 from .i18n import L  # noqa: E402
 
-import ctypes
 import queue
 import re
 import threading
 import time
 
-from . import config, providers, win
+from . import config, providers
 from .agent import Agent
 from .desktop import Desktop
-from .overlay import Overlay
+from .platform import system
+from .safety import clean as _clean
 from .voice import RATE, Recorder, Speaker, Transcriber
+
+
+def safety_clean(text: str) -> str:
+    return _clean(text, 400)
 
 def drive_notice() -> str:
     return L("Drive 模式会让 Updraft 使用你真实的鼠标和键盘。\n\n"
@@ -43,21 +47,37 @@ def consent_text(who: str) -> str:
              f"not sent. Nothing is sent while Updraft is idle.")
 
 
+def live_consent_text(who: str = "OpenAI", free_tier_note: bool = False) -> str:
+    text = L(f"Live 开启期间，Updraft 会把麦克风的声音持续发送给 {who}，并在你说话时和每次操作后发送整个屏幕的截图"
+             "以及最前面窗口里按钮和输入框的名称。\n\n关闭 Live 后不再发送。密码框的内容从不读取。",
+             f"While Live is on, Updraft sends your microphone to {who} the whole time, and a picture of "
+             "your whole screen with the names of the buttons and fields in the window in front whenever "
+             "you speak and after each action.\n\nNothing is sent once Live is off. Password fields are never read.")
+    if free_tier_note:
+        text += L("\n\n注意：如果你的 Gemini 密钥是免费层，Google 会把你发送的内容用于改进其产品。付费层不会。",
+                  "\n\nNote: if your Gemini key is on the free tier, Google uses what you send to improve its "
+                  "products. The paid tier does not.")
+    return text
+
+
 class App:
     def __init__(self, cfg: dict | None = None, tray: bool = True) -> None:
         self.cfg = cfg or config.load()
         from . import i18n
         i18n.set_language(self.cfg.get("language", "zh"))
-        self.overlay = Overlay()
+        self.overlay = system.overlay_class()()
         self.overlay.feed_seconds = float(self.cfg.get("panel_seconds", 60))
         self.overlay.level_fn = lambda: self.recorder.level
         self.overlay.spectrum_fn = lambda: self.recorder.spectrum()
         from . import history
         self.recorded = history.Recorder()
-        self.history_window = history.HistoryWindow(self.overlay.root, on_front=self.overlay.bring_front)
+        # The built-in (Tk) history window exists only where the overlay draws with Tk.
+        self.history_window = (history.HistoryWindow(self.overlay.root, on_front=self.overlay.bring_front)
+                               if self.overlay.root is not None else None)
         self.recorded.on_saved = self._history_saved
         self.overlay.edge_glow = bool(self.cfg.get("edge_glow", True))
         self.overlay.pointer_dot = bool(self.cfg.get("pointer_dot", False))
+        config.HOME.mkdir(parents=True, exist_ok=True)      # a first run has no folder yet, and the logs live there
         if self.cfg.get("smooth_ui", True):
             self.overlay.fx_note = lambda seconds, why: self.note(
                 f"smooth animation process did not start ({why}); drawing here" if why
@@ -77,12 +97,17 @@ class App:
         self.results: list = []
         self.history: list[tuple[str, str]] = []   # this session's (request, outcome), in memory only
         self._last_request_at = 0.0
-        self.watch = win.KeyboardWatch(
-            win.VK_NAMES.get(self.cfg["talk_key"].lower(), 0xA3),
-            win.VK_NAMES.get(self.cfg["ask_key"].lower(), 0x78),
+        self.watch = system.KeyboardWatch(
+            system.key_code(self.cfg["talk_key"], config.DEFAULTS["talk_key"]),
+            system.key_code(self.cfg["ask_key"], config.DEFAULTS["ask_key"]),
             self.on_stop, self.on_talk, self.on_ask)
         self._tray = tray
         self.watch.on_note = self.note
+        self.live = None
+        self.overlay.level_fn = lambda: self.live.mic.level if self.live and self.live.alive else self.recorder.level
+        self.overlay.spectrum_fn = lambda: (self.live.mic.spectrum() if self.live and self.live.alive
+                                            else self.recorder.spectrum())
+        self.overlay.on_live = self.on_live_button
 
     def transcript(self, kind: str, text: str) -> None:
         """The live record shown by `updraft watch`: what you said, each action, each reply."""
@@ -117,18 +142,108 @@ class App:
         if self._tray:
             self._start_tray()
             name = self._provider_name()
-            self.overlay.status("done", L(f"Updraft 已就绪（{name}，{self.cfg['mode']}）· 按住 {self.cfg['talk_key'].title()} 说话，"
-                                  f"{self.cfg['ask_key'].upper()} 输入",
-                                  f"Updraft is ready ({name}, {self.cfg['mode']}) · hold {self.cfg['talk_key'].title()} "
-                                  f"to talk, {self.cfg['ask_key'].upper()} to type"))
-            threading.Thread(target=self._warm_stt, daemon=True).start()
+            if self.cfg.get("live"):
+                self.overlay.status("done", L(f"Updraft 已就绪（{self.cfg['mode']}）· 正在开启 Live，直接说话就行",
+                                              f"Updraft is ready ({self.cfg['mode']}) · turning Live on: just talk"))
+            else:
+                self.overlay.status("done", L(
+                    f"Updraft 已就绪（{name}，{self.cfg['mode']}）· 按住 {self.cfg['talk_key'].title()} 说话，"
+                    f"{self.cfg['ask_key'].upper()} 输入",
+                    f"Updraft is ready ({name}, {self.cfg['mode']}) · hold {self.cfg['talk_key'].title()} "
+                    f"to talk, {self.cfg['ask_key'].upper()} to type"))
+                threading.Thread(target=self._warm_stt, daemon=True).start()   # push to talk needs the local speech model
+        if self.cfg.get("live"):
+            threading.Thread(target=self.start_live, daemon=True).start()
 
     def run(self) -> None:
         self.start()
         self.overlay.run()
 
+    # ---------------------------------------------------------------- live mode
+
+    def start_live(self) -> bool:
+        """Turn Live on: one realtime model that keeps listening. Asks first, the first time."""
+        if self.live is not None and self.live.alive:
+            return True
+        from .livewire import wire_for
+        wire = wire_for(self.cfg)
+        key = config.get_key(wire.key_name)
+        if not key:
+            self.overlay.status("error", L(f"Live 需要 {wire.recipient} 密钥：运行 updraft key set {wire.key_name}",
+                                           f"Live needs a {wire.recipient} key: run `updraft key set {wire.key_name}`"))
+            return False
+        from . import live as live_mod
+        from .decide import decider_for
+        who = wire.recipient + " Live"
+        if who not in self.cfg.get("consent", []):
+            if not self.overlay.confirm(live_consent_text(wire.recipient, wire.free_tier_note), yes=L("同意", "Agree"), no=L("暂不", "Not now"),
+                                        timeout=120, title=L("哪些内容会离开这台电脑", "What leaves this computer")):
+                return False
+            self.cfg.setdefault("consent", []).append(who)
+            config.save(self.cfg)
+
+        def heard(kind: str, text: str) -> None:
+            self.transcript(kind, text)
+            if kind == "say" and self.cfg.get("speak_replies") and not self.cfg.get("live_voice"):
+                self.speaker.say(text)
+
+        agent = Agent(self.cfg, self.desktop, None, ui=self.overlay, confirm=self.overlay.confirm,
+                      watch=self.watch, log_dir=config.HOME / "runs", on_event=self.transcript)
+        checker = decider_for(self.cfg, config.get_key)      # None: no key for one; Live does without
+        if checker is not None:
+            self.note(f"live checks: {checker.model}")
+        self.live = live_mod.Live(self.cfg, key, agent, self.desktop, self.overlay, decider=checker,
+                                  on_event=heard, on_task=self.submit, note=self.note, muted=self.speaker.busy,
+                                  on_off=self.stop_live)
+        self.live.start()
+        self._menu_changed()
+        return True
+
+    def stop_live(self) -> None:
+        live, self.live = self.live, None
+        if live is not None:
+            live.stop()
+            self.overlay.feed("cancel")          # Live is over: its panel goes with it
+            self.overlay.clear()
+            self.overlay.status("done", L("Live 已关闭", "Live is off"))
+        self._menu_changed()
+
+    def on_live_button(self, what: str) -> None:
+        """A button on the Live bar."""
+        self.note(f"live bar: {what}")
+        if what == "off":
+            self.stop_live()
+        elif what == "stop":
+            self.on_stop()
+            self.overlay.status("paused", L("已停止", "Stopped"))
+
+    def toggle_live(self) -> None:
+        if self.live is not None and self.live.alive:
+            self.stop_live()
+        else:
+            threading.Thread(target=self.start_live, daemon=True).start()
+
+    def _menu_changed(self) -> None:
+        """Redraw the icon's menu. macOS ends the whole program when its menu bar is touched from
+        any thread but the main one, so there it is handed to the main loop."""
+        icon = self._icon
+        if icon is None:
+            return
+
+        def redraw() -> None:
+            try:
+                icon.update_menu()
+            except Exception:
+                pass
+        if getattr(system, "MENU_ON_MAIN_THREAD", False):
+            system.loop.call(redraw)
+        else:
+            redraw()
+
     def quit(self) -> None:
         self.on_stop()
+        if self.live is not None:
+            self.live.stop()
         self.watch.stop()
         if self._icon is not None:
             try:
@@ -147,6 +262,8 @@ class App:
 
     def on_stop(self) -> None:
         self.speaker.stop()
+        if self.live is not None and self.live.alive:
+            self.live.halt()
         try:                      # stop means everything, queued requests included
             while True:
                 self.tasks.get_nowait()
@@ -159,8 +276,16 @@ class App:
     def on_ask(self) -> None:
         self.overlay.ask_text(self.submit)
 
+    def _live_on(self) -> bool:
+        return self.live is not None and self.live.state == "on"
+
     def on_talk(self, down: bool) -> None:
         self.note(f"talk key {'down' if down else 'up'}")
+        if self._live_on():               # Live is already listening: the key just cuts it short
+            if down:
+                self.speaker.stop()
+                self.live.halt()
+            return
         if down:
             self.speaker.stop()
             if self.agent is not None and self.agent.busy:
@@ -198,12 +323,13 @@ class App:
         self.submit(text)
 
     def show_history(self) -> None:
-        if not self.overlay.show_history():           # the new window; otherwise the built-in one
+        if not self.overlay.show_history() and self.history_window:     # the new window; otherwise the built-in one
             self.overlay.call(self.history_window.show)
 
     def _history_saved(self) -> None:
         self.overlay.history_changed()
-        self.overlay.call(self.history_window.refresh)
+        if self.history_window:
+            self.overlay.call(self.history_window.refresh)
 
     def submit(self, text: str) -> None:
         if NEW_SESSION.match(text.strip()):
@@ -212,6 +338,9 @@ class App:
         if SHOW_HISTORY.match(text.strip()):
             self.overlay.feed("cancel")
             self.show_history()
+            return
+        if self._live_on() and threading.current_thread().name != "updraft-live-tools":
+            self.live.say_text(text)      # typed while Live is on: the live model takes it, like speech
             return
         self.tasks.put(text)
 
@@ -279,6 +408,8 @@ class App:
                 outcome = f"not finished ({result.stopped or 'problem'}): {outcome}"
             self.history.append((text, outcome))
             del self.history[:-12]
+            if self._live_on():
+                self.live.tell(f"The job handed to the planner ended. {safety_clean(outcome)}")
             if self.cfg.get("speak_replies"):
                 spoken = " ".join(result.said) or (result.summary if not result.ok else "")
                 if spoken:
@@ -301,17 +432,18 @@ class App:
         i18n.set_language(code)
         self.cfg["language"] = i18n.language()
         config.save(self.cfg)
-        self.overlay.call(self.history_window.refresh)
+        if self.history_window:
+            self.overlay.call(self.history_window.refresh)
         self.overlay.status("done", L("界面语言：中文", "Interface language: English"))
-        if self._icon is not None:
-            self._icon.update_menu()
+        self._menu_changed()
 
     def _apply_mode(self, mode: str) -> None:
         self.cfg["mode"] = mode
         config.save(self.cfg)
         self.overlay.status("done", L(f"模式：{mode}", f"Mode: {mode}"))
-        if self._icon is not None:
-            self._icon.update_menu()
+        self._menu_changed()
+        if self.live is not None and self.live.alive:
+            self.live._phase(self.live.phase)          # the Live bar shows the mode
 
     def _start_tray(self) -> None:
         import pystray
@@ -338,6 +470,8 @@ class App:
             pystray.MenuItem(lambda item: L("输入请求…", "Ask…") + f"  ({self.cfg['ask_key'].upper()})",
                              lambda: self.on_ask(), default=True),
             pystray.MenuItem(lambda item: L("模型：", "Model: ") + self._provider_name(), None, enabled=False),
+            pystray.MenuItem(lambda item: L("Live：一直听着", "Live: keep listening"), lambda: self.toggle_live(),
+                             checked=lambda item: self.live is not None and self.live.alive),
             pystray.MenuItem(lambda item: L("模式", "Mode"), pystray.Menu(
                 mode_item("dry-run", lambda item: L("Dry-run：只计划和展示，不动手", "Dry-run: plan and show, press nothing")),
                 mode_item("drive", lambda item: L("Drive：使用我的鼠标和键盘", "Drive: use my mouse and keyboard")),
@@ -352,12 +486,12 @@ class App:
             pystray.Menu.SEPARATOR,
             pystray.MenuItem(lambda item: L("退出 Updraft", "Quit Updraft"), lambda: self.quit()),
         )
-        self._icon = pystray.Icon("updraft", img, "Updraft: hold "
-                                  f"{self.cfg['talk_key'].title()} to talk", menu)
-        self._icon.run_detached()
+        self._icon = pystray.Icon("updraft", img, "Updraft", menu)
+        if getattr(system, "MENU_ON_MAIN_THREAD", False):
+            # The library shows the icon from a thread of its own; do that on the main loop instead.
+            self._icon.run_detached(setup=lambda icon: system.loop.call(lambda: setattr(icon, "visible", True)))
+        else:
+            self._icon.run_detached()
 
 
-def already_running() -> bool:
-    """One Updraft at a time: two would both listen for the talk key."""
-    ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\UpdraftSingleInstance")
-    return ctypes.windll.kernel32.GetLastError() == 183
+already_running = system.already_running

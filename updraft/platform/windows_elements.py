@@ -8,7 +8,8 @@ All calls must come from one thread; `init_thread` sets that thread up.
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass
+
+from .common import Element
 
 INTERACTIVE = {
     "ButtonControl", "EditControl", "CheckBoxControl", "ComboBoxControl",
@@ -35,27 +36,6 @@ def init_thread() -> bool:
     except Exception:
         _auto = None
         return False
-
-
-@dataclass
-class Element:
-    id: int
-    type: str
-    name: str
-    left: int
-    top: int
-    right: int
-    bottom: int
-    password: bool = False
-    control: object = None
-
-    @property
-    def center(self) -> tuple[int, int]:
-        return (self.left + self.right) // 2, (self.top + self.bottom) // 2
-
-    @property
-    def kind(self) -> str:
-        return self.type.removesuffix("Control")
 
 
 def _describe(c) -> tuple[str, str, tuple[int, int, int, int], bool] | None:
@@ -205,21 +185,3 @@ def set_value(e: Element, text: str) -> bool:
         return True
     except Exception:
         return False
-
-
-def _clean(name: str) -> str:
-    from .safety import clean
-    return clean(name)
-
-
-def describe(elements: list[Element], frame) -> str:
-    """The element list as the model reads it, in screenshot pixels."""
-    lines = []
-    for e in elements:
-        cx, cy = e.center
-        if not frame.contains_screen(cx, cy):
-            continue
-        ix, iy = frame.to_image(cx, cy)
-        label = "(password field)" if e.password else f'"{_clean(e.name)}"'
-        lines.append(f"#{e.id} {e.kind} {label} at {ix},{iy}")
-    return "\n".join(lines)

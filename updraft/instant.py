@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from . import platform
 from .grammar import ParseError, parse_keys
 
 _NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10,
@@ -49,6 +50,19 @@ _FIXED = {
     "snap right": "key win+right",
     "screenshot": "key win+shift+s",
 }
+
+# macOS: the same requests with the Mac's own shortcuts. None: there is no key for it, ask the model.
+_MAC = {
+    "new tab": "key cmd+t", "reopen tab": "key cmd+shift+t", "zoom in": "key cmd+=", "zoom out": "key cmd+-",
+    "reset zoom": "key cmd+0", "go back": "key cmd+[", "go forward": "key cmd+]", "refresh": "key cmd+r",
+    "reload": "key cmd+r", "undo": "key cmd+z", "redo": "key cmd+shift+z", "copy": "key cmd+c",
+    "paste": "key cmd+v", "cut": "key cmd+x", "select all": "key cmd+a", "save": "key cmd+s",
+    "find": "key cmd+f", "show desktop": "key f11", "switch window": "key cmd+tab", "task view": "key ctrl+up",
+    "top": "key cmd+up", "bottom": "key cmd+down", "maximize": "key ctrl+cmd+f", "minimize": "key cmd+m",
+    "snap left": None, "snap right": None, "screenshot": "key cmd+shift+4",
+}
+if platform.name == "macos":
+    _FIXED = {said: line for said, line in {**_FIXED, **_MAC}.items() if line}
 
 _last_scroll: dict = {}
 

@@ -4,7 +4,7 @@
     updraft run "scroll down"    one request, then exit
     updraft doctor               what works, what is missing, how to fix it
     updraft set mode drive       change a setting
-    updraft key set anthropic    save an API key in Windows Credential Manager
+    updraft key set anthropic    save an API key in the system's credential store
     updraft transcribe a.wav     speech to text on this PC
 """
 from __future__ import annotations
@@ -14,7 +14,9 @@ import sys
 import threading
 import time
 
-from . import __version__, config, providers, win
+from . import __version__, config, providers
+from .platform import elements, system
+from .platform import name as platform_name
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
-    ap = argparse.ArgumentParser(prog="updraft", description="Talk, it clicks. A voice and screen agent for Windows.")
+    ap = argparse.ArgumentParser(prog="updraft", description="Talk, it clicks. A voice and screen agent for Windows and macOS.")
     ap.add_argument("--version", action="version", version=f"updraft {__version__}")
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("app", help="start the tray app (the default)")
@@ -33,7 +35,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--provider")
     r.add_argument("--yes", action="store_true", help="agree to share the screen with the chosen model")
     r.add_argument("--hold", type=float, default=2.5, help="seconds to keep the overlay up afterwards")
-    sub.add_parser("doctor", help="check the setup")
+    doc = sub.add_parser("doctor", help="check the setup")
+    doc.add_argument("--ask", action="store_true", help="have the system ask for the permissions that are missing")
     s = sub.add_parser("set", help="change a setting")
     s.add_argument("name")
     s.add_argument("value")
@@ -49,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.cmd in (None, "app"):
-        win.set_dpi_aware()
+        system.prepare_process()
         from .app import App, already_running
         if already_running():
             print("Updraft is already running (look in the tray).")
@@ -66,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "run":
         return cmd_run(args)
     if args.cmd == "doctor":
-        return cmd_doctor()
+        return cmd_doctor(args.ask)
     if args.cmd == "config":
         print(config.PATH)
         for name, value in config.load().items():
@@ -85,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Nothing saved.")
             return 1
         config.set_key(args.vendor, value)
-        print(f"Saved in Windows Credential Manager under 'updraft' / '{args.vendor}'.")
+        print(f"Saved in the system's credential store under 'updraft' / '{args.vendor}'.")
         return 0
     if args.cmd == "transcribe":
         from .voice import Transcriber, read_wav
@@ -117,8 +120,8 @@ def cmd_set(name: str, value: str) -> int:
     if name == "mode" and parsed not in ("dry-run", "drive", "guide"):
         print("mode is dry-run, drive or guide")
         return 2
-    if name in ("talk_key", "ask_key") and str(parsed).lower() not in win.VK_NAMES:
-        print(f"Unknown key. Try one of: {', '.join(sorted(win.VK_NAMES))}")
+    if name in ("talk_key", "ask_key") and str(parsed).lower() not in system.KEY_NAMES:
+        print(f"Unknown key. Try one of: {', '.join(sorted(system.KEY_NAMES))}")
         return 2
     if name == "provider" and parsed != "auto":
         try:
@@ -154,7 +157,7 @@ def cmd_watch(last: int) -> int:
 
 
 def cmd_run(args) -> int:
-    win.set_dpi_aware()
+    system.prepare_process()
     from .app import App
     cfg = config.load()
     if args.mode:
@@ -197,8 +200,8 @@ def cmd_run(args) -> int:
     return code["v"]
 
 
-def cmd_doctor() -> int:
-    win.set_dpi_aware()
+def cmd_doctor(ask: bool = False) -> int:
+    system.prepare_process()
     cfg = config.load()
     problems: list[str] = []
 
@@ -208,6 +211,11 @@ def cmd_doctor() -> int:
             problems.append(fix)
 
     print(f"Updraft {__version__}   settings: {config.PATH}")
+    permissions = system.checks(ask)
+    if permissions:
+        print("Permissions")
+        for ok, what, fix in permissions:
+            line(ok, what, fix)
     print("Model")
     spec = cfg["provider"]
     resolved = providers.resolve_auto() if spec == "auto" else spec
@@ -215,6 +223,13 @@ def cmd_doctor() -> int:
     line(bool(config.get_key("anthropic")), "Anthropic API key (environment or Credential Manager)")
     cli = providers.ClaudeCLI.exe()
     signed = providers.cli_signed_in() if cli else False
+    from .livewire import wire_for
+    wire = wire_for(cfg)
+    line(bool(config.get_key(wire.key_name)),
+         f"{wire.recipient} API key, for Live mode (live_provider = {wire.name}, "
+         f"model {cfg.get('live_model') or wire.default_model})",
+         f"Live mode needs a {wire.recipient} key: `updraft key set {wire.key_name}` or a line in .env, "
+         "then `updraft set live true` or the menu.")
     line(bool(cli), "Claude Code command installed")
     line(signed, "Claude Code signed in (lets Updraft use your Claude plan, no API key)")
     if resolved == "demo":
@@ -231,12 +246,12 @@ def cmd_doctor() -> int:
     except Exception as e:
         line(False, f"capture failed: {e}", "Screen capture failed; is this a remote or locked session?")
     try:
-        from . import elements
         ok = elements.init_thread()
         n = len(elements.snapshot()) if ok else 0
-        fg = win.foreground()
+        fg = system.foreground()
+        ok = ok and (n > 0 or not permissions)
         line(ok, f"accessibility works: {n} elements in “{fg['title'][:50]}” ({fg['process']})",
-             "UI Automation did not start; clicks will use coordinates only.")
+             "No controls could be read from the front window; clicks will use coordinates only.")
     except Exception as e:
         line(False, f"accessibility failed: {e}")
     print("Voice")
@@ -255,14 +270,17 @@ def cmd_doctor() -> int:
              f"The speech model '{cfg['stt_model']}' downloads once, the first time you talk "
              "(a few hundred MB from Hugging Face).")
     print("Keys")
-    watch = win.KeyboardWatch(0xA3, 0x78, lambda: None, lambda d: None, lambda: None)
+    watch = system.KeyboardWatch(system.key_code(cfg["talk_key"], config.DEFAULTS["talk_key"]),
+                                 system.key_code(cfg["ask_key"], config.DEFAULTS["ask_key"]),
+                                 lambda: None, lambda d: None, lambda: None)
     watch.start()
     line(watch.alive, f"keyboard hook works (talk: hold {cfg['talk_key']}, type: {cfg['ask_key']}, stop: Esc twice)",
          "The keyboard hook could not start; the hotkeys and Esc-twice will not work.")
     watch.stop()
     print(f"Mode\n  {cfg['mode']}")
-    print("Note\n  While an administrator window is in front, Windows hides keys from Updraft, so\n"
-          "  Esc twice and the talk key do not reach it, and it cannot click there.")
+    if platform_name == "windows":
+        print("Note\n  While an administrator window is in front, Windows hides keys from Updraft, so\n"
+              "  Esc twice and the talk key do not reach it, and it cannot click there.")
     if problems:
         print("\nTo fix:")
         for p in problems:

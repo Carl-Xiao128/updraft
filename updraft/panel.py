@@ -182,7 +182,7 @@ class Panel:
         rail_top = y + 8
         last_node_y = rail_top
         if self.hearing:
-            cv.create_text(x_text, y, text=L("正在听…  松开右 Ctrl 结束", "Listening…  let go of Right Ctrl to finish"), font=(CN, 11), fill=TEXT, anchor="nw")
+            cv.create_text(x_text, y, text=L("正在听…  松开按键结束", "Listening…  let go of the key to finish"), font=(CN, 11), fill=TEXT, anchor="nw")
             cv.create_oval(x_node - 5, y + 4, x_node + 5, y + 14, fill=C_BAD, outline="", tags="pulse2")
             y += 34
             self._bars_y = y + 26

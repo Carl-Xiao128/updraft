@@ -1,6 +1,6 @@
 """A desktop that records what it was asked to do and touches nothing."""
 from updraft import screen
-from updraft.elements import Element
+from updraft.platform import Element
 
 
 class FakeDesktop:

@@ -39,6 +39,12 @@ RISKY_KEYS = {
     ("shift", "delete"), ("ctrl", "shift", "delete"), ("delete",), ("ctrl", "d"),
     ("win", "l"), ("ctrl", "alt", "delete"), ("ctrl", "enter"), ("ctrl", "shift", "enter"),
     ("win", "r"), ("win", "x"), ("ctrl", "shift", "esc"), ("alt", "s"),
+    # macOS, where "win" is the Command key: close, quit, log out, force quit, lock, move to the
+    # Trash, empty it, send, and Spotlight (which launches what is typed).
+    ("win", "w"), ("shift", "win", "w"), ("alt", "win", "w"), ("win", "q"), ("shift", "win", "q"),
+    ("alt", "win", "esc"), ("ctrl", "win", "q"), ("win", "delete"), ("win", "backspace"),
+    ("shift", "win", "backspace"), ("shift", "alt", "win", "backspace"), ("win", "enter"),
+    ("shift", "win", "enter"), ("shift", "win", "d"), ("win", "space"), ("alt", "win", "space"),
 }
 
 # Programs whose console window runs what is typed. They can also host an
@@ -55,24 +61,38 @@ RUNNERS = {
     "cscript.exe", "searchhost.exe", "searchapp.exe", "startmenuexperiencehost.exe",
     "powertoys.powerlauncher.exe", "flow.launcher.exe", "taskschd.exe", "alacritty.exe",
     "wezterm-gui.exe", "putty.exe", "ubuntu.exe", "git-bash.exe",
+    # macOS programs are known by bundle identifier: terminals, script runners and launchers.
+    "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable", "org.alacritty",
+    "net.kovidgoyal.kitty", "com.github.wez.wezterm", "com.mitchellh.ghostty", "co.zeit.hyper",
+    "com.apple.scripteditor2", "com.apple.automator", "com.apple.spotlight", "com.raycast.macos",
+    "com.runningwithcrayons.alfred",
 }
 BROWSERS = {"chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe",
-            "vivaldi.exe", "arc.exe"}
-FILE_PLACES = {"explorer.exe"}
+            "vivaldi.exe", "arc.exe",
+            "com.apple.safari", "com.google.chrome", "org.mozilla.firefox", "com.microsoft.edgemac",
+            "company.thebrowser.browser", "com.brave.browser", "com.operasoftware.opera",
+            "com.vivaldi.vivaldi"}
+FILE_PLACES = {"explorer.exe", "com.apple.finder"}
+ENTER_OPENS = {"explorer.exe"}                       # in Finder, Enter renames; these open:
+FINDER_OPENS = {("win", "o"), ("win", "down"), ("shift", "win", "o")}
 DIALOG_CLASS = "#32770"
 RUN_TITLES = re.compile(r"^(run|运行)$", re.I)
 TERMINAL_NAME = re.compile(r"\b(terminal|console|command prompt|powershell|bash|shell|repl)\b", re.I)
 ADDRESS_NAME = re.compile(r"\baddress\b|地址", re.I)
 
 EXEC_EXT = (r"bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|scr|pif|msi|msp|reg|lnk|url|"
-            r"jar|py|pyw|sh|com|cpl|dll|exe|appx|msix|inf|gadget|application")
+            r"jar|py|pyw|sh|com|cpl|dll|exe|appx|msix|inf|gadget|application|"
+            r"app|command|tool|scpt|scptd|applescript|workflow|action|pkg|mpkg|dmg|zsh|bash|fish|rb|pl|terminal")
 SCRIPT_EXT = re.compile(rf"\.({EXEC_EXT})\s*$", re.I)
 EXEC_NAME = re.compile(rf"\.({EXEC_EXT})\b", re.I)
 OPEN_BLOCKED = re.compile(
     r"powershell|command prompt|terminal|registry|regedit|\bcmd\b|\bwsl\b|\bbash\b|\brun\b|"
     r"\bpython\b|\bidle\b|node\.?js|\bnode\b|task scheduler|power automate|"
     r"system configuration|hyper-v|remote desktop|quick assist|computer management|"
-    r"windows tools|administrative|services|event viewer|ubuntu|debian|developer", re.I)
+    r"windows tools|administrative|services|event viewer|ubuntu|debian|developer|"
+    r"script editor|automator|\biterm|\bwarp\b|\bkitty\b|ghostty|alacritty|wezterm|\bhyper\b|"
+    r"\bshortcuts\b|\bconsole\b|disk utility|keychain access|directory utility|boot camp|"
+    r"osascript|\bzsh\b|\bfish\b|\bperl\b|\bruby\b|\bsh\b", re.I)
 SHOWN_CHARS = 600
 
 
@@ -170,8 +190,10 @@ def check(a: Action, ctx: Context) -> Verdict:
                 return Verdict(CONFIRM, f"open “{focus[:60]}”")
             if last == "enter" and ctx.window_class == DIALOG_CLASS:
                 return Verdict(CONFIRM, f"press Enter in the dialog “{ctx.window_title[:60]}”")
-            if last == "enter" and ctx.process in FILE_PLACES:
+            if last == "enter" and ctx.process in ENTER_OPENS:
                 return Verdict(CONFIRM, "press Enter in File Explorer, which opens what is selected")
+        if combo in FINDER_OPENS and ctx.process == "com.apple.finder":
+            return Verdict(CONFIRM, f"press {'+'.join(combo)} in Finder, which opens what is selected")
         return Verdict(ALLOW)
 
     if a.verb in ("click", "drag"):

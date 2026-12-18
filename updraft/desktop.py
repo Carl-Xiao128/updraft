@@ -5,24 +5,22 @@ real is captured or touched.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
-from . import elements as el
-from . import screen, win
+from . import screen
+from .platform import Element, elements as el, system
 
-PLAIN_APPS = {"notepad", "calc", "mspaint", "explorer", "snippingtool",
-              "msedge", "chrome", "firefox", "code"}
 FOLDERS = {"downloads": "Downloads", "documents": "Documents", "desktop": "Desktop",
            "pictures": "Pictures", "music": "Music", "videos": "Videos"}
 from .safety import OPEN_BLOCKED as NEVER_OPEN  # noqa: E402
 
 
 class Desktop:
+    SELECT_ALL = system.SELECT_ALL        # the key combinations that select everything in a text field
+
     def __init__(self) -> None:
         self._apps: list[tuple[str, str]] | None = None
 
@@ -36,19 +34,19 @@ class Desktop:
     def fingerprint(self) -> tuple:
         """(window in front, the whole screen shrunk to 172 x 72): to see when the screen has changed
         and when it has stopped changing. About 70 ms a look on a 3440 x 1440 screen."""
-        return (win.foreground().get("hwnd"), win.screen_sample())
+        return (system.foreground().get("hwnd"), system.screen_sample())
 
-    def elements(self) -> list[el.Element]:
+    def elements(self) -> list[Element]:
         return el.snapshot()
 
     def screen_size(self) -> tuple[int, int]:
-        return win.user32.GetSystemMetrics(0), win.user32.GetSystemMetrics(1)
+        return system.screen_size()
 
     def texts(self) -> list[str]:
         """The plain text in the window in front, as of the last elements() call."""
         return list(el.last_texts)
 
-    def read(self, e: el.Element | None = None, limit: int = 4000) -> str:
+    def read(self, e: Element | None = None, limit: int = 4000) -> str:
         """The text in an element, or in whatever has the keyboard."""
         return el.read(e.control, limit) if e is not None else el.focus_info(limit)[2]
 
@@ -56,13 +54,13 @@ class Desktop:
         return el.focus_info()
 
     def foreground(self) -> dict:
-        return win.foreground()
+        return system.foreground()
 
     def bring_front(self, hwnd) -> None:
-        win.user32.SetForegroundWindow(hwnd)
+        system.bring_front(hwnd)
 
     def pointer(self) -> tuple[int, int]:
-        return win.cursor_pos()
+        return system.cursor_pos()
 
     def at_point(self, x: int, y: int) -> tuple[str, str, bool]:
         return el.at_point(x, y)
@@ -73,30 +71,30 @@ class Desktop:
     def focus_name(self) -> str:
         return el.focus_name()
 
-    def still_there(self, e: el.Element) -> bool:
+    def still_there(self, e: Element) -> bool:
         return el.still_there(e)
 
     def modifiers_held(self) -> bool:
-        return win.modifiers_held()
+        return system.modifiers_held()
 
     # ---- act
     def click(self, x, y, button="left", double=False) -> None:
-        win.click(x, y, button, double)
+        system.click(x, y, button, double)
 
     def move(self, x, y) -> None:
-        win.move_to(x, y)
+        system.move_to(x, y)
 
     def drag(self, x1, y1, x2, y2) -> None:
-        win.drag(x1, y1, x2, y2)
+        system.drag(x1, y1, x2, y2)
 
     def scroll(self, direction, amount) -> None:
-        win.scroll(direction, amount)
+        system.scroll(direction, amount)
 
     def press(self, keys) -> None:
-        win.press(keys)
+        system.press(keys)
 
     def type_text(self, text, should_stop) -> int:
-        return win.type_text(text, should_stop)
+        return system.type_text(text, should_stop)
 
     def set_value(self, e, text) -> bool:
         return el.set_value(e, text)
@@ -104,20 +102,7 @@ class Desktop:
     # ---- open
     def _start_apps(self) -> list[tuple[str, str]]:
         if self._apps is None:
-            self._apps = []
-            try:
-                p = subprocess.run(
-                    ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                     "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"],
-                    capture_output=True, text=True, encoding="utf-8", errors="replace",
-                    timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                data = json.loads(p.stdout or "[]")
-                if isinstance(data, dict):
-                    data = [data]
-                self._apps = [(str(d["Name"]), str(d["AppID"])) for d in data
-                              if d.get("Name") and d.get("AppID")]
-            except Exception:
-                pass
+            self._apps = system.installed_apps()
         return self._apps
 
     def resolve_open(self, target: str, exact: bool = False) -> tuple[str, list[str]] | None:
@@ -140,13 +125,9 @@ class Desktop:
         if matches:
             _, _, name, appid = min(matches)
             return name, ["app", appid]
-        if low in PLAIN_APPS and shutil.which(low):
+        if low in system.PLAIN_APPS and shutil.which(low):
             return low, ["path", shutil.which(low)]
         return None
 
     def open(self, command: list[str]) -> None:
-        kind, value = command
-        if kind == "app":
-            subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + value])
-        else:
-            os.startfile(value)  # noqa: S606 - a URL, folder or allow-listed app only
+        system.launch(command)

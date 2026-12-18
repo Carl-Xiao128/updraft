@@ -22,7 +22,9 @@ Use `python -X utf8` when a script prints Chinese.
 anything that depends on real Windows behaviour also gets a live check and a
 note of what was measured.
 
-CI runs the unit tests on Windows for every push (`.github/workflows/tests.yml`).
+CI runs the unit tests on Windows and macOS for every push
+(`.github/workflows/tests.yml`). On macOS they import the macOS backend; the tests themselves use the
+fake desktop, so they need no permissions.
 
 ## Useful switches
 
@@ -75,7 +77,9 @@ Before a public release: choose a licence, and review the dependency licences
 - Plain names and docstrings that say why. No abbreviations in messages shown
   to people.
 - Everything the agent does to the system goes through `desktop.py`. Do not
-  call `win.py` from `agent.py`.
+  call a backend in `platform/` from `agent.py`.
+- Only `platform/__init__.py` asks which system this is. A name added to one
+  backend is added to all of them and to the contract test in `test_core.py`.
 - Any new action must pass through the safety gate, and gets a test that the
   gate can refuse it.
 - Never read or log password field contents, API keys or typed text.

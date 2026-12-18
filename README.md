@@ -1,6 +1,6 @@
 # Updraft
 
-Talk, it clicks. A voice and screen agent for Windows: you say what you want,
+Talk, it clicks. A voice and screen agent for Windows and macOS: you say what you want,
 a model reads the state of your screen, and Updraft moves the mouse and types
 for you. It also works as a tool server, so Claude Code can operate the
 desktop directly.
@@ -9,16 +9,18 @@ Original code, written in the spirit of OpenAI Skydive and the open-source
 Freefall. Not a port of either.
 
 [简体中文说明](README.zh-CN.md) · [Architecture](docs/ARCHITECTURE.md) ·
-[Development](docs/DEVELOPMENT.md) · [macOS port plan](docs/MACOS.md)
+[Development](docs/DEVELOPMENT.md) · [macOS](docs/MACOS.md)
 
-**Status:** works on Windows 11. macOS is planned, not built: see the port plan.
+**Status:** works on Windows 11. macOS: runs, including Live mode with real clicks and keys; still being tried out. See [docs/MACOS.md](docs/MACOS.md) for setup and permissions. Live mode has not been run on Windows yet.
 
 ## What it does
 
 - **Voice or typed requests.** Hold a key and speak (speech is turned into
   text on your PC), or tap a key and type.
-- **Three modes.** Dry-run shows what it would do, Drive really does it,
-  Guide only explains and points.
+- **Live mode (preview).** Or just talk: a realtime model (OpenAI or Google
+  Gemini) keeps listening and acts while you speak. See [Live mode](#live-mode-preview).
+- **Three modes.** Drive really does it (the default), Dry-run shows what it
+  would do, Guide only explains and points.
 - **Reads programs directly.** Window titles, controls and their contents come
   from Windows UI Automation, so most results are confirmed without a
   screenshot. Pictures are used when a program reports nothing about itself.
@@ -69,17 +71,21 @@ Then double-click `Updraft.cmd`. An icon appears in the tray.
 | OpenAI, OpenRouter, any compatible server | `updraft-cli.cmd key set openrouter`, then `set provider openrouter:<model id>` |
 
 With `provider = auto` (the default) Updraft uses an Anthropic key if there is
-one, else your signed-in Claude Code, else a scripted demo.
+one, else your signed-in Claude Code, else a scripted demo. Both Claude paths
+default to Claude Opus 5.5; `claude-cli:sonnet` is quicker per step.
+
+Keys can also go in a `.env` file in the checkout (see `.env.example`; git ignores it).
+A key in the environment wins over the file, and the file over the credential store.
 
 ### Modes
 
 | Mode | What it does |
 |---|---|
-| **Dry-run** (default) | Plans the steps and shows where it would act. Presses nothing. |
-| **Drive** | Uses your real mouse and keyboard. |
+| **Drive** (default) | Uses your real mouse and keyboard. Still asks before what cannot be undone. |
+| **Dry-run** | Plans the steps and shows where it would act. Presses nothing. |
 | **Guide** | Answers "how do I…?", points and draws on screen. Never acts. |
 
-Switch in the tray menu, or `updraft-cli.cmd set mode drive`.
+Switch in the tray menu, or `updraft-cli.cmd set mode dry-run`.
 
 ### Instant commands
 
@@ -87,6 +93,72 @@ These skip the model and run in about a tenth of a second: scroll up/down,
 next/previous/new tab, zoom in/out, go back/forward, refresh, undo, redo,
 copy, paste, save, press ctrl+t, type hello, open notepad, open github.com,
 click, double click, right click, again, a little more.
+
+## Live mode (preview)
+
+Live keeps listening. One realtime model hears you the whole time, looks at the
+screen when you speak and after each action, and acts while the conversation goes
+on. No key to hold. Two services are supported; `live_provider` picks one.
+
+OpenAI (`gpt-realtime-2.1`, the default):
+
+```
+updraft key set openai        # or set OPENAI_API_KEY
+updraft set live true         # on at start; the menu's "Live: keep listening" switches it too
+```
+
+Or Google's Gemini Live (`gemini-4-live`), with a key from Google AI Studio:
+
+```
+updraft key set gemini        # or GEMINI_API_KEY in .env
+updraft set live_provider gemini
+```
+
+The yes/no checks then go to Google's `gemini-decision-2` as well (`decide_provider`: `auto`, `openai` or `gemini`).
+
+Gemini answers aloud only; with `live_voice` off Updraft shows the words and plays nothing.
+It answers as soon as you pause, so the "was that for me?" check does not apply to it. On
+Google's free tier, what you send is used to improve Google's products; the paid tier is not.
+
+| | OpenAI | Gemini |
+|---|---|---|
+| Model | `gpt-realtime-2.1` | `gemini-4-live` |
+| Yes/no checks | `gpt-6-luna` | `gemini-decision-2` |
+| Replies | text, or voice | voice only (shown as text when `live_voice` is off) |
+| "Was that for me?" check | available (`live_for_me`) | not possible |
+| "Stop" | prevents the answer | drops the answer as it arrives |
+| Long sessions | about an hour a connection | about 10 minutes a connection; the conversation is carried over |
+
+- **Same safety.** The model cannot touch the computer. It writes the same command
+  lines as the planner, and every line goes through the same gate, in the same mode.
+  Sending, deleting, paying and the like still ask you. Password fields are never read or typed into.
+- **The Live bar.** A small strip at the top of the screen shows what Live is doing (listening, hearing you,
+  thinking, working) and the mode, with two buttons: **Stop** and **Off**. It is never in the picture the model sees.
+- **Stopping.** Say "stop", press Stop on the bar, press Esc twice, press the talk key, or just talk over it.
+  "Turn off Live" (or Off on the bar) ends Live.
+- **What leaves the computer.** While Live is on: your microphone, continuously, and a
+  picture of the screen with the names of the controls in the front window. Updraft asks
+  before the first time. Push to talk keeps your voice on the computer; Live does not.
+- **Answers** are written on screen. `updraft set live_voice true` has the model speak
+  (use `live_headphones true` with headphones, so it can hear you while it talks).
+- **Cost.** A realtime model bills audio and pictures by the token and costs far more
+  than push to talk. `updraft set live_model gpt-realtime-2.1-mini` is cheaper and chattier.
+- `updraft set live_for_me true` adds a fast check (OpenAI's decision model) that a
+  sentence was meant for Updraft before it answers, at about a second per sentence.
+- Long jobs are handed to the usual planner with the `task` tool; `check` asks the
+  decision model a yes/no question about the screen.
+
+- **Hearing.** The transcriber is told which languages to expect (from `stt_language`,
+  else the interface language), the microphone is noise-filtered, and Chinese is shown in
+  Simplified characters.
+- **Networks that inspect traffic.** Live checks certificates against the computer's own
+  trusted list, so it connects on company networks whose proxy re-signs traffic. On such a
+  network the proxy can read what Live sends (your key, voice and screen).
+
+What has been tried: OpenAI Live on a Mac with a real microphone and real apps, in dry-run
+and drive. Gemini Live and both decision models against the real services with a recorded
+voice and a stand-in desktop. Not yet: Gemini with a real microphone, spoken answers, the
+"for me?" check against the real service, sessions past a reconnect, and any of it on Windows.
 
 ## Use it from Claude Code
 
@@ -130,7 +202,7 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 | Setting | Default | Meaning |
 |---|---|---|
 | `provider` | `auto` | `demo`, `anthropic:<model>`, `claude-cli:<model>`, `openai:<model>`, `openrouter:<model>`, `ollama:<model>`, `compatible:<model>` |
-| `mode` | `dry-run` | `dry-run`, `drive`, `guide` |
+| `mode` | `drive` | `drive`, `dry-run`, `guide` |
 | `talk_key` / `ask_key` | `right ctrl` / `f9` | Hold to talk / tap to type |
 | `stt_model` | `small` | faster-whisper model, up to `large-v3-turbo` |
 | `stt_language` | empty | Empty detects the language; or `en`, `zh`, … |
@@ -140,6 +212,11 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 | `smooth_ui` | `true` | Draw the interface in a separate GPU process |
 | `pointer_dot` | `false` | Show a dot where Updraft is about to act |
 | `confirm_risky`, `max_steps` | `true`, 25 | Safety gate and step limit |
+| `live` | `false` | Start Live with the app |
+| `live_provider`, `live_model` | `openai`, empty | `openai` or `gemini`; empty model means the service's default |
+| `live_voice`, `live_headphones` | `false`, `false` | Spoken answers; keep listening while it speaks |
+| `live_for_me` | `false` | Check each sentence was meant for Updraft (OpenAI Live only) |
+| `decide_provider`, `decide_model` | `auto`, empty | Who answers the yes/no checks; `auto` follows Live |
 
 Start with Windows: run `autostart-on.ps1` (undo with `autostart-off.ps1`).
 
@@ -183,7 +260,7 @@ the start of an open document.
 
 ## Not built yet
 
-- macOS and Linux (see [docs/MACOS.md](docs/MACOS.md)).
+- Linux. macOS is in progress (see [docs/MACOS.md](docs/MACOS.md)).
 - Games and other programs that draw their own interface: they report no
   controls, so only the screenshot path works there.
 - A dedicated channel for web pages (reading page structure directly).

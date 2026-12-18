@@ -91,6 +91,49 @@ class Agent:
                    "steps": len(res.steps), "seconds": round(time.monotonic() - self._t0, 3)})
         return res
 
+    # ---------------------------------------------------------------- live mode
+
+    def view(self, tier: str = "standard"):
+        """Look at the screen and remember what was seen: `lines` acts on exactly this picture
+        and element list, so a number or position the model was given means the same thing here."""
+        frame = self.desktop.frame(tier)
+        elements = self.desktop.elements()
+        self._view = (frame, elements)
+        self._seen = self._fingerprint()
+        return frame, elements
+
+    def lines(self, lines: list[str], request: str) -> tuple[list[str], str]:
+        """Run command lines for a live session, each through the safety gate, against the last
+        `view`. `request` is what the person said, in their words: the gate uses it to tell what
+        they named. Returns (what happened to each line, why it stopped or '')."""
+        self.stop_event.clear()
+        self.busy = True
+        self._expect_pointer = None
+        self._acting_since = 0.0
+        self._steps, self._said, self._summary, self._problems = [], [], "", 0
+        self._t0 = time.monotonic()
+        self._request = request.strip()
+        mode = self.cfg.get("mode", "dry-run")
+        frame, elements = getattr(self, "_view", None) or self.view()
+        stopped = ""
+        try:
+            acted = False
+            for line in lines:
+                outcome = self._do_line(line, frame, elements, mode)
+                acted = acted or outcome == "acted"
+                if outcome in ("refused", "error", "done"):
+                    break
+            if acted and mode != "dry-run":
+                self._settle_seen(0.6)
+        except Stop as s:
+            stopped = f"{s.why}: {s}"
+        except Exception as e:  # never let a line take the session down
+            stopped = "error: " + safety.scrub(f"{type(e).__name__}: {e}")
+        finally:
+            self.busy = False
+            self._view = None          # the screen has moved on: the next lines need a fresh look
+        return list(self._steps), stopped
+
     # ---------------------------------------------------------------- loop
 
     def _run(self, request: str) -> Result:
@@ -206,7 +249,7 @@ class Agent:
     _summary = ""
 
     def _prompt(self, request, mode, frame, elements) -> str:
-        from .elements import describe
+        from .platform import describe
         fg = self.desktop.foreground()
         px, py = frame.to_image(*self.desktop.pointer())
         w, h = frame.size
@@ -358,9 +401,8 @@ class Agent:
                     time.sleep(0.15)
                     if d.focus_is_password():
                         return "refused", "REFUSED: that is a password field"
-                    # select everything; Ctrl+A is not honoured by every text box
-                    d.press(["ctrl", "home"])
-                    d.press(["ctrl", "shift", "end"])
+                    for combo in getattr(d, "SELECT_ALL", (["ctrl", "home"], ["ctrl", "shift", "end"])):
+                        d.press(list(combo))
                     d.type_text(a.text, self._typing_interrupted)
             else:
                 n = d.type_text(a.text, self._typing_interrupted)
@@ -474,7 +516,7 @@ class Agent:
         front) and three looks in a row were then alike; with no change seen it waits the whole time,
         as before, so a slow program is never looked at too early. "Alike" allows for something small
         that never stops moving, such as a spinner or a blinking caret: under 0.4% of the screen."""
-        from .win import sample_difference as differ
+        from .platform import sample_difference as differ
         before = self._seen
         if before is None:
             return self._settle(1.2 if front else most)

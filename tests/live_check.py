@@ -10,11 +10,11 @@ from ctypes import wintypes as wt
 os.environ["UPDRAFT_HOME"] = tempfile.mkdtemp(prefix="updraft-live-")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from updraft import win
+from updraft.platform import system as win
 from updraft.agent import Agent
 from updraft.desktop import Desktop
 
-win.set_dpi_aware()
+win.prepare_process()
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 user32 = ctypes.WinDLL("user32")
 HERE = os.path.dirname(os.path.abspath(__file__))
