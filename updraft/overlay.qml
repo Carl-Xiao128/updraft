@@ -16,7 +16,7 @@ Window {
     width: Screen.width; height: Screen.height - 1      // one pixel short: not treated as a full-screen app
 
     // ------------------------------------------------------------ shared state
-    property string lang: "zh"
+    property string lang: "en"
     property real panelSeconds: 60
     property bool glowOn: true
     property string state_: "idle"        // listening | thinking | working | paused | error | done | idle

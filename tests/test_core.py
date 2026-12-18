@@ -798,3 +798,17 @@ def test_pictures_for_the_model_leave_updraft_out_where_the_system_can_and_fall_
     assert fxlink.shows_in_screenshots() is True
     monkeypatch.setattr(system, "can_leave_out_own_windows", lambda: False)
     assert fxlink.shows_in_screenshots() is False                       # the model would see them: stay hidden
+
+
+def test_english_is_the_language_until_someone_picks_another():
+    from updraft import config, i18n, live as lv
+    assert config.DEFAULTS["language"] == "en"
+    before = i18n.language()
+    try:
+        i18n.set_language("klingon")                       # an unknown code falls back to English
+        assert i18n.language() == "en" and i18n.L("中文", "English") == "English"
+        i18n.set_language("zh")
+        assert i18n.L("中文", "English") == "中文"
+    finally:
+        i18n.set_language(before)
+    assert "English" in lv.hearing_hint({})["prompt"] and "普通话" in lv.hearing_hint({"language": "zh"})["prompt"]

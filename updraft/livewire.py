@@ -121,7 +121,7 @@ class GeminiWire:
             generation["speechConfig"] = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}
         if cfg.get("stt_language"):
             prompt += f"\n\nThe person speaks {cfg['stt_language']}."
-        elif cfg.get("language", "zh") == "zh":
+        elif cfg.get("language", "en") == "zh":
             prompt += "\n\nThe person speaks Mandarin Chinese and English, often mixed in one sentence."
         setup: dict = {
             "model": model if model.startswith("models/") else "models/" + model,

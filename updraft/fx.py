@@ -211,7 +211,7 @@ def main() -> int:
 
         def __init__(self) -> None:
             super().__init__()
-            self._lang = "zh"
+            self._lang = "en"
             self._dark: set[int] = set()
 
         @Property(str, notify=langChanged)
@@ -416,8 +416,8 @@ def main() -> int:
         elif t == "spec":
             bridge.spectrum.emit([float(v) for v in m.get("v", [])], float(m.get("level", 0)))
         elif t == "cfg":
-            bridge.set_lang(str(m.get("lang", "zh")))
-            bridge.config.emit(str(m.get("lang", "zh")), float(m.get("panel_seconds", 60)), bool(m.get("glow", True)))
+            bridge.set_lang(str(m.get("lang", "en")))
+            bridge.config.emit(str(m.get("lang", "en")), float(m.get("panel_seconds", 60)), bool(m.get("glow", True)))
         elif t == "dot":
             bridge.dot.emit(float(m.get("x", 0)) * unit, float(m.get("y", 0)) * unit, str(m.get("label", "")))
         elif t == "say":

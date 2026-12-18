@@ -228,7 +228,7 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 | `talk_key` / `ask_key` | `right ctrl` / `f9` | Hold to talk / tap to type |
 | `stt_model` | `small` | faster-whisper model, up to `large-v3-turbo` |
 | `stt_language` | empty | Empty detects the language; or `en`, `zh`, … |
-| `language` | `zh` | Interface language: `zh` or `en` |
+| `language` | `en` | Interface language: `en` or `zh`. With `zh`, Live is also told to expect Mandarin mixed with English |
 | `speak_replies` | `false` | Read replies aloud |
 | `side_panel`, `panel_seconds`, `edge_glow`, `transcript` | on, 60, on, on | The live record on screen |
 | `smooth_ui` | `true` | Draw the interface in a separate GPU process |

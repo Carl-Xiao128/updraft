@@ -165,7 +165,7 @@ class Server:
         # everything, unless they turned asking off altogether.
         if self.cfg.get("confirm") != "never":
             self.cfg["confirm"] = "always"
-        set_language(self.cfg.get("language", "zh"))
+        set_language(self.cfg.get("language", "en"))
         if desktop is None:
             from .desktop import Desktop
             desktop = Desktop()

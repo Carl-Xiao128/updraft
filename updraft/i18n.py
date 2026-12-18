@@ -7,12 +7,12 @@ already in the new language.
 from __future__ import annotations
 
 LANGUAGES = {"zh": "中文", "en": "English"}
-_current = "zh"
+_current = "en"
 
 
 def set_language(code: str) -> None:
     global _current
-    _current = code if code in LANGUAGES else "zh"
+    _current = code if code in LANGUAGES else "en"
 
 
 def language() -> str:

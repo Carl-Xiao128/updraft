@@ -164,13 +164,13 @@ def hearing_hint(cfg: dict) -> dict:
     language = str(cfg.get("stt_language") or "").strip()
     if language:
         hint["language"] = language
-    elif cfg.get("language", "zh") == "zh":
+    elif cfg.get("language", "en") == "zh":
         hint["prompt"] = "说话的人讲普通话和英语，经常混着说。请用简体中文和英文原样写下。"
     else:
         hint["prompt"] = "The speaker talks to a computer assistant in English."
     words = spoken_words(cfg)
     if words:
-        hint["prompt"] = (hint.get("prompt", "") + " " + ("常出现的词：" if cfg.get("language", "zh") == "zh" else
+        hint["prompt"] = (hint.get("prompt", "") + " " + ("常出现的词：" if cfg.get("language", "en") == "zh" else
                                                         "Words that come up: ") + ", ".join(words)).strip()
     return hint
 
@@ -645,7 +645,7 @@ class Live:
                 self._phase("thinking")
         elif kind == "heard":
             self._waiting_words = False
-            if ev[1] and self.cfg.get("language", "zh") == "zh":
+            if ev[1] and self.cfg.get("language", "en") == "zh":
                 from .voice import to_simplified
                 ev = ("heard", to_simplified(ev[1]))
             if ev[1]:

@@ -38,7 +38,7 @@ DEFAULTS = {
     "live_words": "",            # names and terms you say often, separated by commas, so they are heard right
     "live_silence_ms": 300,      # quiet after speech before the turn counts as finished; raise it if you get cut off
     "live_for_me": False,        # a fast check, before each reply, that the sentence was meant for Updraft
-    "consent": [], "transcript": True, "side_panel": True, "panel_seconds": 60, "edge_glow": True, "language": "zh", "smooth_ui": True, "pointer_dot": False,               # services you agreed may receive your screen
+    "consent": [], "transcript": True, "side_panel": True, "panel_seconds": 60, "edge_glow": True, "language": "en", "smooth_ui": True, "pointer_dot": False,               # services you agreed may receive your screen
 }
 
 KEY_ENV = {

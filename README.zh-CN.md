@@ -138,7 +138,7 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 | `mode` | `drive` | 模式：`drive`、`dry-run`、`guide` |
 | `talk_key` / `ask_key` | `right ctrl` / `f9` | 说话键 / 打字键 |
 | `stt_model` | `small` | 语音识别模型，最大 `large-v3-turbo` |
-| `language` | `zh` | 界面语言：`zh` 或 `en` |
+| `language` | `en` | 界面语言：`en` 或 `zh`（用 `updraft set language zh` 或图标菜单切到中文）。设为 `zh` 时 Live 也会按中英混说来听 |
 | `panel_seconds` | 60 | 侧边面板停留秒数 |
 | `pointer_dot` | `false` | 是否显示操作位置的小圆点 |
 | `live` | `false` | 随程序启动 Live |

@@ -65,7 +65,7 @@ class App:
     def __init__(self, cfg: dict | None = None, tray: bool = True) -> None:
         self.cfg = cfg or config.load()
         from . import i18n
-        i18n.set_language(self.cfg.get("language", "zh"))
+        i18n.set_language(self.cfg.get("language", "en"))
         self.overlay = system.overlay_class()()
         self.overlay.feed_seconds = float(self.cfg.get("panel_seconds", 60))
         self.overlay.level_fn = lambda: self.recorder.level
@@ -565,7 +565,7 @@ class App:
 
         def lang_item(code: str, label: str):
             return pystray.MenuItem(label, lambda: self.set_language(code),
-                                    checked=lambda item: self.cfg.get("language", "zh") == code, radio=True)
+                                    checked=lambda item: self.cfg.get("language", "en") == code, radio=True)
 
         def mode_item(mode: str, label):
             return pystray.MenuItem(label, lambda: self.set_mode(mode),
