@@ -205,6 +205,7 @@ def main() -> int:
         showHistory = Signal()
         historyChanged = Signal()
         live = Signal(bool, str, str)
+        setup = Signal(str)               # the setup window: what to show, as JSON (never a key)
         langChanged = Signal()
         quit = Signal()
 
@@ -229,6 +230,14 @@ def main() -> int:
         @Slot(str)
         def askSend(self, text: str) -> None:
             tell(t="ask", text=text)
+
+        @Slot(str)
+        def setupSend(self, what: str) -> None:
+            """A button of the setup window. A key typed there goes to the app over this pipe and nowhere else."""
+            try:
+                tell(t="setup", **json.loads(what))
+            except Exception:
+                pass
 
         @Slot(str)
         def liveButton(self, what: str) -> None:
@@ -422,6 +431,8 @@ def main() -> int:
                                 float(m.get("timeout", 30)), str(m.get("title", "")), str(m.get("note", "")))
         elif t == "ask":
             bridge.ask.emit(str(m.get("title", "")), str(m.get("prompt", "")), str(m.get("hint", "")))
+        elif t == "setup":
+            bridge.setup.emit(json.dumps({k: v for k, v in m.items() if k != "t"}, ensure_ascii=False))
         elif t == "live":
             bridge.live.emit(bool(m.get("on")), str(m.get("phase", "")), str(m.get("mode", "")))
         elif t == "history":

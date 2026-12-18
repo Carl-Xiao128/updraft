@@ -30,6 +30,7 @@ class FxOverlay:
         self._fx_cfg = None
         self._on_text = None
         self.on_live = None           # (what) -> None: "stop" or "off" was pressed on the Live bar
+        self.on_setup = None          # (message) -> None: a button of the setup window
         self._waiting: list[dict] = []          # what was to be shown before the process was up
         self._lock = threading.Lock()
 
@@ -42,6 +43,7 @@ class FxOverlay:
         fx.level_fn = lambda: self.level_fn() if self.level_fn else 0.0
         fx.on_ask = self._asked
         fx.on_live = lambda what: self.on_live and self.on_live(what)
+        fx.on_setup = lambda m: self.on_setup and self.on_setup(m)
         fx.on_ready = self._came_up
         if fx.start(wait=0):
             self.fx = fx
@@ -85,6 +87,11 @@ class FxOverlay:
     def live(self, on: bool, phase: str = "", mode: str = "") -> None:
         """Show or hide the Live bar, and what it says."""
         self._send(t="live", on=bool(on), phase=phase, mode=mode)
+
+    def setup(self, **what) -> bool:
+        """Show or update the setup window. False: there is no interface process to draw it."""
+        self._sync() if self.fx and self.fx.ready else None
+        return self._send(t="setup", **what)
 
     def status(self, state: str, text: str = "") -> None:
         text = " ".join(text.split())

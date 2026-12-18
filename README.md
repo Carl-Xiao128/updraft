@@ -33,7 +33,25 @@ Freefall. Not a port of either.
   `type_text`, `press_keys`, `scroll`, `drag`, `open_target`.
 - **Interface in English or Simplified Chinese.**
 
-## Install
+## First start (the downloaded app)
+
+1. Get the build for your system from the [releases page](https://github.com/Carl-Xiao128/updraft/releases):
+   the `.dmg` for a Mac with Apple Silicon, the `.zip` for Windows x64. On a Mac, drag Updraft to Applications.
+   The builds are unsigned, so macOS blocks the first start: allow it under System Settings > Privacy & Security.
+2. Start Updraft. With nothing set up yet, a setup window opens (later: the icon's menu, "Setup (keys and permissions)…"):
+   - **Choose a service** for Live: OpenAI (hears mixed Chinese and English better, can ignore talk not meant
+     for it, paid per use) or Google (has a free tier).
+   - **Paste its key** and save. Updraft asks that service whether the key is good, then keeps it in the system's
+     credential store (or, if that fails, in `~/.updraft/.env`, readable by you only). A key is never shown or logged.
+   - **Grant the permissions** macOS lists there (Accessibility, Input Monitoring, Screen Recording); each row
+     opens its page in System Settings. They count from the next start: the window has a restart button.
+   - **Finish** turns Live on. The first time, Updraft asks you to agree to what leaves the computer.
+3. Optional, for longer jobs: install Claude Code, run `claude` and sign in. No key needed.
+
+One key for one service is all Live needs. Model names are under "Advanced" in that window and in the settings
+below; the menu's "Live service" switches between OpenAI and Google without a restart.
+
+## Install from source
 
 Needs Windows 10/11 and Python 3.11 or newer. A GPU is optional (speech to
 text is faster with one).
@@ -221,6 +239,7 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 | `live_provider`, `live_model` | `openai`, empty | `openai` or `gemini`; empty model means the service's default |
 | `live_voice`, `live_headphones` | `false`, `false` | Spoken answers; keep listening while it speaks |
 | `live_for_me` | `false` | Check each sentence was meant for Updraft (OpenAI Live only) |
+| `setup_done` | `false` | The first-run setup window has been finished; it opens by itself only while this is false and no Live key exists |
 | `hide_from_capture` | `false` | macOS: Updraft's panel and bar show in your screenshots and screen sharing, while the pictures Updraft sends to the model leave them out. `true` hides them from every capture (always so on Windows) |
 | `live_listen` | `always` | How Live hears you: `always` (open microphone) or `hold` (only while you hold the talk key; nothing from the room is sent otherwise). Also in the menu under "Live listens" |
 | `live_words` | empty | Names and terms you say often, separated by commas (`JEPA, Updraft`), so Live hears them right |

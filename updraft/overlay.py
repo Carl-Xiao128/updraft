@@ -117,6 +117,7 @@ class Overlay:
         fx.level_fn = lambda: self.level_fn() if self.level_fn else 0.0
         fx.on_ask = self._asked
         fx.on_live = lambda what: getattr(self, "on_live", None) and self.on_live(what)
+        fx.on_setup = lambda m: getattr(self, "on_setup", None) and self.on_setup(m)
         fx.on_ready = lambda seconds, why: self.fx_note and self.fx_note(seconds, why)
         if fx.start(wait=0):               # no waiting here: until it is up, the built-in drawing is used
             self.fx = fx
@@ -137,6 +138,13 @@ class Overlay:
             timer = threading.Timer(0.35, on_text, args=(text.strip(),))
             timer.daemon = True
             timer.start()
+
+    def setup(self, **what) -> bool:
+        """Show or update the setup window (drawn by the animation process only)."""
+        if self.fx and self.fx.ready:
+            self._sync_fx()
+            return bool(self.fx.send(t="setup", **what))
+        return False
 
     def live(self, on: bool, phase: str = "", mode: str = "") -> None:
         """Show or hide the Live bar (drawn by the animation process only)."""

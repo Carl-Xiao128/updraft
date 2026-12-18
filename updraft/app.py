@@ -9,6 +9,7 @@ import threading
 import time
 
 from . import config, providers
+from . import setup as setup_mod
 from .agent import Agent
 from .desktop import Desktop
 from .platform import system
@@ -108,6 +109,7 @@ class App:
         self.overlay.spectrum_fn = lambda: (self.live.mic.spectrum() if self.live and self.live.alive
                                             else self.recorder.spectrum())
         self.overlay.on_live = self.on_live_button
+        self.overlay.on_setup = self.on_setup_message
 
     def transcript(self, kind: str, text: str) -> None:
         """The live record shown by `updraft watch`: what you said, each action, each reply."""
@@ -166,6 +168,84 @@ class App:
                 f"the entry is from an older build: remove it with − and add Updraft again with +."))
         if self.cfg.get("live"):
             threading.Thread(target=self.start_live, daemon=True).start()
+        elif self._tray and setup_mod.needed(self.cfg):
+            threading.Thread(target=self.show_setup, daemon=True).start()     # a first start: nothing is set up yet
+
+    # ---------------------------------------------------------------- the setup window
+
+    def _setup_state(self) -> dict:
+        planner = self._provider_name()
+        return setup_mod.state(self.cfg, checks=getattr(system, "checks", None),
+                               planner="" if planner in ("demo", "no model") else planner,
+                               can_restart=system.relaunch(start=False))
+
+    def show_setup(self) -> None:
+        if not self.overlay.setup(show=True, state=self._setup_state()):
+            self.overlay.status("error", L("设置窗口打不开。可以改用命令：updraft key set openai",
+                                           "The setup window could not be shown. Use the command instead: updraft key set openai"))
+
+    def on_setup_message(self, m: dict) -> None:
+        """A button of the setup window. Off the interface's thread: checking a key talks to its service."""
+        threading.Thread(target=self._setup_do, args=(m,), daemon=True).start()
+
+    def _setup_do(self, m: dict) -> None:
+        what, more = str(m.get("what", "")), {}
+        if what == "key":
+            vendor, value = str(m.get("vendor", "")), str(m.get("value", ""))
+            verdict, why = setup_mod.check_key(vendor, value)
+            if verdict == "refused":
+                more = {"note": L(f"这个密钥没有通过：{why}", f"That key did not pass: {why}"), "bad": True}
+            else:
+                try:
+                    where = setup_mod.save_key(vendor, value)
+                except Exception as e:
+                    where, more = "", {"note": L(f"密钥保存失败：{type(e).__name__}", f"The key could not be saved: {type(e).__name__}"),
+                                       "bad": True}
+                if where:
+                    self.note(f"setup: {vendor} key saved ({where}); check: {verdict}")     # never the key itself
+                    unchecked = "" if verdict == "ok" else L("（没能连上服务，未验证）", " (the service could not be reached, so it is unchecked)")
+                    more = {"note": L("密钥已保存，可以用了。", "Key saved and working.") if verdict == "ok"
+                            else L("密钥已保存", "Key saved") + unchecked, "bad": False}
+            del value
+        elif what == "service":
+            if str(m.get("value")) in setup_mod.SERVICES:
+                self.cfg["live_provider"], self.cfg["decide_provider"] = str(m["value"]), "auto"
+                config.save(self.cfg)
+                self._menu_changed()
+        elif what == "model":
+            value = str(m.get("value", "")).strip()[:80]
+            if value != str(self.cfg.get("live_model") or ""):
+                self.cfg["live_model"] = value
+                config.save(self.cfg)
+        elif what == "open":
+            system.open_settings(str(m.get("which", "")))
+        elif what == "restart":
+            if system.relaunch():
+                self.quit()
+            return
+        elif what == "done":
+            self.cfg["setup_done"], self.cfg["live"] = True, True
+            config.save(self.cfg)
+            self.overlay.setup(close=True)
+            self.stop_live()
+            self.start_live()
+            return
+        self.overlay.setup(state=self._setup_state(), **more)
+
+    def set_service(self, service: str) -> None:
+        """Switch Live between OpenAI and Google from the menu, without a restart."""
+        if service not in setup_mod.SERVICES:
+            return
+        self.cfg["live_provider"], self.cfg["decide_provider"] = service, "auto"
+        config.save(self.cfg)
+        self._menu_changed()
+        if not config.get_key(service):
+            self.show_setup()                              # no key for it yet: the window asks for one
+        elif self.live is not None and self.live.alive:
+            def again() -> None:
+                self.stop_live()
+                self.start_live()
+            threading.Thread(target=again, daemon=True).start()
 
     def run(self) -> None:
         self.start()
@@ -495,6 +575,10 @@ class App:
             return pystray.MenuItem(label, lambda: self.set_listen(how),
                                     checked=lambda item: self.cfg.get("live_listen", "always") == how, radio=True)
 
+        def service_item(service: str, label: str):
+            return pystray.MenuItem(label, lambda: self.set_service(service),
+                                    checked=lambda item: str(self.cfg.get("live_provider") or "openai") == service, radio=True)
+
         def toggle_speak() -> None:
             self.cfg["speak_replies"] = not self.cfg["speak_replies"]
             config.save(self.cfg)
@@ -505,6 +589,8 @@ class App:
             pystray.MenuItem(lambda item: L("模型：", "Model: ") + self._provider_name(), None, enabled=False),
             pystray.MenuItem(lambda item: L("Live 实时对话", "Live"), lambda: self.toggle_live(),
                              checked=lambda item: self.live is not None and self.live.alive),
+            pystray.MenuItem(lambda item: L("Live 服务", "Live service"), pystray.Menu(
+                service_item("openai", "OpenAI"), service_item("gemini", "Google"))),
             pystray.MenuItem(lambda item: L("Live 怎么听", "Live listens"), pystray.Menu(
                 listen_item("always", lambda item: L("一直听着，直接说", "All the time: just talk")),
                 listen_item("hold", lambda item: L(f"按住 {self._talk_name()} 才听", f"Only while I hold {self._talk_name()}")))),
@@ -516,6 +602,8 @@ class App:
                 lang_item("zh", "中文"), lang_item("en", "English"))),
             pystray.MenuItem(lambda item: L("朗读回复", "Speak replies"), toggle_speak, checked=lambda item: self.cfg["speak_replies"]),
             pystray.MenuItem(lambda item: L("历史记录…", "History…"), lambda: self.show_history()),
+            pystray.MenuItem(lambda item: L("设置（密钥和权限）…", "Setup (keys and permissions)…"),
+                             lambda: threading.Thread(target=self.show_setup, daemon=True).start()),
             pystray.MenuItem(lambda item: L("新会话（忘记之前的请求）", "New session (forget earlier requests)"),
                              lambda: self.new_session()),
             pystray.MenuItem(lambda item: L("停止（按两次 Esc）", "Stop  (Esc twice)"), lambda: self.on_stop()),

@@ -58,6 +58,11 @@ def modifiers_held() -> bool:
     return False
 
 
+def relaunch(start: bool = True) -> bool:
+    """Starting Updraft again by itself is only done on macOS, where new permissions need it."""
+    return False
+
+
 def grab_pixels(left: int, top: int, width: int, height: int, leave_out=None):
     """Only macOS can take a picture that leaves chosen windows out; here Updraft's windows hide from every capture."""
     return None

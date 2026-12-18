@@ -32,6 +32,7 @@ DEFAULTS = {
     "live_voice": False,         # the model answers aloud (off: its answers are written on screen)
     "live_voice_name": "marin",
     "live_headphones": False,    # with headphones the microphone can stay open while it talks
+    "setup_done": False,         # the first-run setup window has been finished
     "hide_from_capture": False,  # true: Updraft's panel and bar never appear in screenshots or screen sharing (always so on Windows)
     "live_listen": "always",     # how Live hears you: always (open microphone) | hold (only while the talk key is down)
     "live_words": "",            # names and terms you say often, separated by commas, so they are heard right

@@ -24,6 +24,7 @@ class Fx:
         self.on_ready = None           # (seconds, why) -> None: it came up, or was given up on (why set)
         self.on_ask = None             # (text) -> None: what was typed into the ask box
         self.on_live = None            # (what) -> None: a button on the Live bar: "stop" or "off"
+        self.on_setup = None           # (message) -> None: a button of the setup window; may carry a typed key
         self.spectrum_fn = None        # () -> 40 values 0..1
         self.level_fn = None           # () -> microphone level 0..1
 
@@ -104,6 +105,8 @@ class Fx:
             self.on_ask(str(m.get("text", "")))
         elif m.get("t") == "live_button" and self.on_live:
             self.on_live(str(m.get("what", "")))
+        elif m.get("t") == "setup" and self.on_setup:
+            self.on_setup(m)
 
     def confirm(self, question: str, yes: str, no: str, timeout: float, title: str, note: str) -> bool | None:
         """The person's answer; False if they do not answer in time; None if the window could not be shown."""

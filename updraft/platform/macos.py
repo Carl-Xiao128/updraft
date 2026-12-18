@@ -452,6 +452,28 @@ class KeyboardWatch(KeyEvents):
 
 # ---------------------------------------------------------------- has the screen changed?
 
+def app_bundle() -> str:
+    """The .app this program runs from, or '' when it runs from source."""
+    if not getattr(sys, "frozen", False):
+        return ""
+    for parent in Path(sys.executable).resolve().parents:
+        if parent.suffix == ".app":
+            return str(parent)
+    return ""
+
+
+def relaunch(start: bool = True) -> bool:
+    """Start Updraft again a moment from now (the caller quits meanwhile): new permissions only count
+    for a fresh start. False: not possible here (running from source). `start=False` only asks."""
+    bundle = app_bundle()
+    if not bundle:
+        return False
+    if start:
+        subprocess.Popen(["/bin/sh", "-c", 'sleep 2; open "$0"', bundle], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
 _own = {"at": 0.0, "pids": set(), "broken": False}
 
 
