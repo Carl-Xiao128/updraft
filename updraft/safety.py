@@ -110,12 +110,17 @@ class Context:
     window_title: str = ""
     window_class: str = ""       # empty when unknown
     confirm_risky: bool = True
+    confirm: str = "always"      # which confirmations are put to the person: always | risky | never
+
+
+CONFIRM_LEVELS = ("always", "risky", "never")
 
 
 @dataclass
 class Verdict:
     outcome: str
     reason: str = ""
+    routine: bool = False        # an everyday step (open an app, press Enter after typing), not one that cannot be undone
 
     @property
     def ok(self) -> bool:
@@ -144,6 +149,16 @@ def _file_place(ctx: Context) -> bool:
 
 
 def check(a: Action, ctx: Context) -> Verdict:
+    """What the gate says about one action. Refusals never depend on the person's settings; how often
+    Updraft stops to ask does: "always" asks for everything below, "risky" only for what cannot be
+    undone or runs something, "never" for nothing."""
+    verdict = _check(a, ctx)
+    if verdict.outcome == CONFIRM and (ctx.confirm == "never" or (ctx.confirm == "risky" and verdict.routine)):
+        return Verdict(ALLOW)
+    return verdict
+
+
+def _check(a: Action, ctx: Context) -> Verdict:
     if a.verb in ("say", "done", "wait", "point", "box", "arrow", "clear", "ask"):
         return Verdict(ALLOW)
 
@@ -170,7 +185,7 @@ def check(a: Action, ctx: Context) -> Verdict:
         if _file_place(ctx) and EXEC_NAME.search(a.text):
             return Verdict(CONFIRM, f"type a program or script name: {a.text[:SHOWN_CHARS]}")
         if re.search(r"[\r\n]", a.text) and ctx.confirm_risky:
-            return Verdict(CONFIRM, "type text that contains Enter, which may send it")
+            return Verdict(CONFIRM, "type text that contains Enter, which may send it", routine=True)
         return Verdict(ALLOW)
 
     if a.verb == "key":
@@ -235,7 +250,7 @@ def _check_open(target: str, request: str) -> Verdict:
         named = any(len(p) >= 3 and p in said for p in labels)
         if named and not parts.query and not parts.fragment:
             return Verdict(ALLOW)
-        return Verdict(CONFIRM, f"open a web address you did not name:\n\n{t[:SHOWN_CHARS]}")
+        return Verdict(CONFIRM, f"open a web address you did not name:\n\n{t[:SHOWN_CHARS]}", routine=True)
     if re.match(r"^[a-z][a-z0-9+.-]*:", low) and not re.match(r"^[a-z]:[\\/]", low):
         return Verdict(DENY, f"only http and https links can be opened, not {low.split(':')[0]}:")
     if OPEN_BLOCKED.search(low):
@@ -246,7 +261,7 @@ def _check_open(target: str, request: str) -> Verdict:
         return Verdict(DENY, "open takes one app, folder or web address, with no arguments")
     if low in said:
         return Verdict(ALLOW)
-    return Verdict(CONFIRM, f"open “{t[:80]}”, which you did not name")
+    return Verdict(CONFIRM, f"open “{t[:80]}”, which you did not name", routine=True)
 
 
 def clean(text: str, limit: int = 80) -> str:

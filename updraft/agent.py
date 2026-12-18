@@ -427,7 +427,8 @@ class Agent:
         ctx = Context(mode=mode, request=named,
                       process=fg.get("process", ""), window_title=fg.get("title", ""),
                       window_class=fg.get("class", ""),
-                      confirm_risky=bool(self.cfg.get("confirm_risky", True)))
+                      confirm_risky=bool(self.cfg.get("confirm_risky", True)),
+                      confirm=str(self.cfg.get("confirm") or "always"))
         if element is not None:
             ctx.target_name, ctx.target_type, ctx.target_password = element.name, element.type, element.password
         elif sx is not None and a.verb in ("click", "drag"):

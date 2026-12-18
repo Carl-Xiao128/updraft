@@ -18,13 +18,14 @@ DEFAULTS = {
                                  # openai:<model> | openrouter:<model> | ollama:<model> | compatible:<model>
     "base_url": "",              # for compatible:
     "effort": "low",             # anthropic: low | medium | high
-    "mode": "drive",             # drive (really acts; still asks before what cannot be undone) | dry-run | guide
+    "mode": "drive",             # drive (really acts; `confirm` says when it asks first) | dry-run | guide
     "talk_key": system.DEFAULT_KEYS["talk_key"],    # hold to talk: right ctrl (Windows), right option (macOS)
     "ask_key": system.DEFAULT_KEYS["ask_key"],      # tap to type a request
     "stt_model": "small",        # faster-whisper model: tiny | base | small | medium | large-v3
     "stt_language": "",          # "" = detect; or en, zh, ...
     "speak_replies": False,
     "confirm_risky": True,
+    "confirm": "risky",          # when Updraft stops to ask: always | risky (only what cannot be undone or runs something) | never
     "max_steps": 25,
     "live": False,               # start listening as soon as the app starts (the menu turns it on and off too)
     "live_provider": "openai", "live_model": "", "decide_provider": "auto", "decide_model": "",            # realtime model; "" = gpt-realtime-2.1 (gpt-realtime-2.1-mini costs less)

@@ -161,6 +161,10 @@ class Server:
     def __init__(self, desktop=None, screen=None, watch: bool = True) -> None:
         self.cfg = dict(config.load())
         self.cfg["mode"] = "drive"
+        # Here another program drives, and no spoken request says what the person named: keep asking for
+        # everything, unless they turned asking off altogether.
+        if self.cfg.get("confirm") != "never":
+            self.cfg["confirm"] = "always"
         set_language(self.cfg.get("language", "zh"))
         if desktop is None:
             from .desktop import Desktop

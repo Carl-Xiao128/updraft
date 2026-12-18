@@ -125,6 +125,11 @@ def cmd_set(name: str, value: str) -> int:
         parsed = int(value)
     else:
         parsed = value
+    if name == "confirm":
+        from .safety import CONFIRM_LEVELS
+        if parsed not in CONFIRM_LEVELS:
+            print(f"confirm is one of: {', '.join(CONFIRM_LEVELS)}")
+            return 2
     if name == "mode" and parsed not in ("dry-run", "drive", "guide"):
         print("mode is dry-run, drive or guide")
         return 2

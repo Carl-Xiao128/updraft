@@ -732,3 +732,40 @@ def test_after_a_confirmation_the_agent_waits_for_the_keyboard_to_be_back_in_its
     assert steps == ['type "hello\\n" -> ok'] and not stopped, (steps, stopped)
     assert back_at[0] > 0, "the gate did not ask"
     assert typed_at and typed_at[0] >= back_at[0]
+
+
+def test_how_often_updraft_asks_is_a_setting_and_refusals_are_not():
+    def verdict(line, level, **ctx):
+        return check(parse_line(line), Context(mode="drive", request=ctx.pop("request", ""), confirm=level, **ctx)).outcome
+    everyday = [('open "Safari"', {"request": "open the browser"}),
+                ('type "jepa\\n"', {"request": "search jepa"}),
+                ('open "https://example.org/a?b=1"', {"request": "open that page"})]
+    for line, ctx in everyday:
+        assert verdict(line, "always", **ctx) == CONFIRM, line
+        assert verdict(line, "risky", **ctx) == ALLOW, line
+        assert verdict(line, "never", **ctx) == ALLOW, line
+    undoable = [("click 10 10", {"target_name": "Delete account"}), ("key alt+f4", {}),
+                ('type "rm -rf x"', {"focus_name": "Terminal, shell"})]
+    for line, ctx in undoable:
+        assert verdict(line, "always", **ctx) == CONFIRM, line
+        assert verdict(line, "risky", **ctx) == CONFIRM, line        # still asked: it cannot be taken back
+        assert verdict(line, "never", **ctx) == ALLOW, line
+    refused = [('type "secret"', {"focus_password": True}), ('open "powershell"', {}), ('open "file.sh"', {}),
+               ('open "x-apple.systempreferences:x"', {})]
+    for line, ctx in refused:
+        for level in ("always", "risky", "never"):
+            assert verdict(line, level, **ctx) == DENY, (line, level)   # no setting turns a refusal into a yes
+    assert check(parse_line("click 1 1"), Context(mode="guide", confirm="never")).outcome == DENY
+
+
+def test_the_agent_does_not_ask_for_everyday_steps_when_set_to_risky():
+    asked = []
+    for level, expect in (("always", 2), ("risky", 0), ("never", 0)):
+        asked.clear()
+        d = FakeDesktop([el(1, "Edit", "Search")])
+        a = Agent({"mode": "drive", "confirm_risky": True, "confirm": level}, d, None,
+                  confirm=lambda q, *x, **k: asked.append(q) or True)
+        a.view()
+        steps, stopped = a.lines(['open "Safari"', 'type "jepa\\n"'], "open the browser and search jepa")
+        assert not stopped and len(steps) == 2, (level, steps, stopped)
+        assert len(asked) == expect, (level, asked)

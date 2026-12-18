@@ -215,6 +215,7 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 | `side_panel`, `panel_seconds`, `edge_glow`, `transcript` | on, 60, on, on | The live record on screen |
 | `smooth_ui` | `true` | Draw the interface in a separate GPU process |
 | `pointer_dot` | `false` | Show a dot where Updraft is about to act |
+| `confirm` | `risky` | When Updraft stops to ask: `always`, `risky` (only what cannot be undone or runs something: send, delete, pay, a terminal), or `never`. Passwords, payment details, shells and scripts are refused whatever this says |
 | `confirm_risky`, `max_steps` | `true`, 25 | Safety gate and step limit |
 | `live` | `false` | Start Live with the app |
 | `live_provider`, `live_model` | `openai`, empty | `openai` or `gemini`; empty model means the service's default |
