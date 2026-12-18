@@ -41,6 +41,7 @@ RECIPIENT = "OpenAI"
 MAX_LINES = 12
 KEEP_IMAGES = 2                 # every picture left in the conversation is paid for again on each reply
 ELEMENT_CHARS = 6000
+KEY_TAIL = 0.25              # seconds the microphone stays open after the talk key comes up
 GLANCE_EVERY = 1.0              # a fresh look when the person starts talking, at most this often
 SILENCE_MS = 300                # quiet after speech before the turn counts as finished
 
@@ -139,6 +140,19 @@ def is_off(text: str) -> bool:
     return bool(_OFF.match(s) or _OFF_ZH.match(s))
 
 
+def spoken_words(cfg: dict) -> list[str]:
+    """Names and terms the person says often (`live_words`, separated by commas), so they are heard right."""
+    raw = str(cfg.get("live_words") or "").replace("，", ",").replace("、", ",")
+    words = [" ".join(w.split())[:40] for w in raw.split(",")]
+    return [w for w in words if w][:40]
+
+
+def words_note(cfg: dict) -> str:
+    words = spoken_words(cfg)
+    return ("\n\nNames and terms this person often says; when what you hear sounds like one of them, "
+            "it is that one: " + ", ".join(words) + ".") if words else ""
+
+
 def hearing_hint(cfg: dict) -> dict:
     """What to tell the transcriber about the speaker, so short sentences are not heard as another language."""
     hint = {"model": str(cfg.get("live_transcribe") or "gpt-4o-transcribe")}
@@ -149,6 +163,10 @@ def hearing_hint(cfg: dict) -> dict:
         hint["prompt"] = "说话的人讲普通话和英语，经常混着说。请用简体中文和英文原样写下。"
     else:
         hint["prompt"] = "The speaker talks to a computer assistant in English."
+    words = spoken_words(cfg)
+    if words:
+        hint["prompt"] = (hint.get("prompt", "") + " " + ("常出现的词：" if cfg.get("language", "zh") == "zh" else
+                                                        "Words that come up: ") + ", ".join(words)).strip()
     return hint
 
 
@@ -350,6 +368,10 @@ class Live:
         self.speak = bool(cfg.get("live_voice", False))
         self.headphones = bool(cfg.get("live_headphones", False))
         self.gate_for_me = bool(cfg.get("live_for_me", False)) and decider is not None and self.wire.can_hold_reply
+        # Two ways to be heard: "always" (the microphone is open) or "hold" (only while the talk key is down).
+        self.listen = "hold" if str(cfg.get("live_listen") or "") == "hold" else "always"
+        self._key_down = False
+        self._open_until = 0.0            # a moment after the key comes up, so the last word is not clipped
         self.state = "off"                # off | connecting | on | failed
         self.why = ""
         self.heard: list[str] = []        # the last things the person said: what the gate takes as their request
@@ -414,10 +436,32 @@ class Live:
         self.phase = phase
         show = getattr(self.ui, "live", None)
         if show is not None:
+            shown = phase
+            if self.listen == "hold" and phase in ("listening", "stopped") and not self._key_down:
+                shown = "hold:" + str(self.cfg.get("talk_key") or "").title()     # the bar says which key to hold
             try:
-                show(self.alive and not self._quit.is_set(), phase, str(self.cfg.get("mode", "dry-run")))
+                show(self.alive and not self._quit.is_set(), shown, str(self.cfg.get("mode", "dry-run")))
             except Exception:
                 pass
+
+    def set_listen(self, how: str) -> None:
+        """Switch between always listening and hold-to-talk while Live stays on."""
+        self.listen = "hold" if how == "hold" else "always"
+        self._key_down, self._open_until = False, 0.0
+        self._phase(self.phase)
+
+    def talk(self, down: bool) -> None:
+        """The talk key went down or came up. It only matters in hold-to-talk."""
+        if self.listen != "hold":
+            return
+        self._key_down = bool(down)
+        if not down:
+            self._open_until = time.monotonic() + KEY_TAIL
+        self._phase("hearing" if down else self.phase if self.phase != "hearing" else "listening")
+
+    def _hearing(self) -> bool:
+        """Is the person's sound let through right now?"""
+        return self.listen != "hold" or self._key_down or time.monotonic() < self._open_until
 
     def halt(self) -> None:
         """Esc twice, or a spoken stop: drop what is running and what the model was about to say."""
@@ -491,6 +535,7 @@ class Live:
             self._ws = ws
             note = system.PROMPT_NOTE and "\n" + system.PROMPT_NOTE
             prompt = PROMPT.format(system=system.SYSTEM_NAME, key="cmd" if system.SYSTEM_NAME == "Mac" else "ctrl", note=note)
+            prompt += words_note(self.cfg)
             for message in self.wire.setup(prompt, TOOLS, self.cfg, self.speak, not self.gate_for_me, self.headphones):
                 await ws.send(json.dumps(message))
             if self.wire.waits_for_ready:              # nothing may be sent until the service says it is set up
@@ -538,6 +583,10 @@ class Live:
             return
         if not force and self._deaf():
             return
+        if not self._hearing():
+            # Hold-to-talk with the key up: the service gets silence, never the room. Silence, not nothing,
+            # so it still notices that the person stopped and ends the turn.
+            pcm = bytes(len(pcm))
 
         def put() -> None:
             if not q.full():              # a stalled connection drops sound rather than growing without end
@@ -603,6 +652,8 @@ class Live:
                 elif is_stop(ev[1]):
                     self.halt()
                     self.ui.status("paused", L("已停止（你说了“停”）", "Stopped (you said stop)"))
+                elif self.gate_for_me and self.listen == "hold":
+                    self._send_all(self.wire.respond())      # they held the key: it was for us, no need to check
                 elif self.gate_for_me:
                     self._jobs.put(("for_me", ev[1]))
         elif kind == "reply":

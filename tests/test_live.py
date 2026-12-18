@@ -407,3 +407,104 @@ def test_talking_brings_a_look_the_model_can_act_on_without_asking():
     s._on(("heard", "click search"))
     out = s._tool("act", {"lines": ["click #1"]})                  # no look call in between
     assert out["results"] == ["click #1 -> ok"]
+
+
+def test_words_the_person_says_often_reach_the_transcriber_and_the_model():
+    cfg = {"language": "zh", "live_words": "JEPA， Updraft,  , 捷豹、Claude Code"}
+    assert lv.spoken_words(cfg) == ["JEPA", "Updraft", "捷豹", "Claude Code"]
+    hint = lv.hearing_hint(cfg)
+    assert "JEPA" in hint["prompt"] and "Claude Code" in hint["prompt"] and "普通话" in hint["prompt"]
+    assert "JEPA" in lv.hearing_hint({"stt_language": "en", "live_words": "JEPA"})["prompt"]   # also with a fixed language
+    assert "JEPA" in lv.words_note(cfg)
+    assert lv.words_note({}) == "" and "prompt" not in lv.hearing_hint({"stt_language": "en"})
+    assert len(lv.spoken_words({"live_words": ",".join(f"w{i}" for i in range(99))})) == 40      # a list, not an essay
+
+
+# ------------------------------------------------------------- hold-to-talk
+
+class _Loop:
+    def call_soon_threadsafe(self, fn, *a):
+        fn(*a)
+
+
+class _Queue(list):
+    def full(self):
+        return False
+
+    def put_nowait(self, x):
+        self.append(x)
+
+
+def _wired(s):
+    s._loop, s._audio, s._ws = _Loop(), _Queue(), object()
+    return s._audio
+
+
+def test_hold_to_talk_sends_the_room_only_while_the_key_is_down():
+    s = session(FakeDesktop(), live_listen="hold", talk_key="right option")
+    q = _wired(s)
+    voice = b"\x01\x02" * 80
+    s._on_mic(voice)
+    assert q[-1] == bytes(len(voice))                  # key up: silence of the same length, never the room
+    s.talk(True)
+    s._on_mic(voice)
+    assert q[-1] == voice
+    s.talk(False)
+    s._on_mic(voice)
+    assert q[-1] == voice                              # a moment of tail, so the last word is not clipped
+    s._open_until = 0.0
+    s._on_mic(voice)
+    assert q[-1] == bytes(len(voice))
+
+
+def test_always_listening_ignores_the_key_and_the_two_ways_switch_while_live_is_on():
+    s = session(FakeDesktop())
+    q = _wired(s)
+    voice = b"\x05" * 64
+    s.talk(True); s.talk(False)                        # the key is not a microphone switch here
+    s._on_mic(voice)
+    assert s.listen == "always" and q[-1] == voice
+    s.set_listen("hold")
+    s._on_mic(voice)
+    assert q[-1] == bytes(len(voice))
+    s.set_listen("always")
+    s._on_mic(voice)
+    assert q[-1] == voice
+    assert session(FakeDesktop(), live_listen="nonsense").listen == "always"
+
+
+def test_the_live_bar_names_the_key_to_hold():
+    shown = []
+
+    class Bar:
+        def live(self, on, phase="", mode=""):
+            shown.append(phase)
+
+        def __getattr__(self, name):
+            return lambda *a, **k: None
+    s = session(FakeDesktop(), live_listen="hold", talk_key="right option")
+    s.ui = Bar()
+    s._phase("listening")
+    assert shown[-1] == "hold:Right Option"
+    s.talk(True)
+    assert shown[-1] == "hearing"
+    s.talk(False)
+    assert shown[-1] == "hold:Right Option"
+    s._phase("working")
+    assert shown[-1] == "working"
+
+
+def test_holding_the_key_means_it_was_for_updraft_so_the_check_is_skipped():
+    class Yes:
+        asked = 0
+
+        def ask(self, *a, **k):
+            Yes.asked += 1
+            return 1.0
+    s = session(FakeDesktop(), decider=Yes(), live_for_me=True, live_listen="hold")
+    assert s.gate_for_me
+    s._on(("heard", "scroll down please"))
+    assert s._jobs.empty() and {"type": "response.create"} in s.sent and Yes.asked == 0
+    s.set_listen("always")
+    s._on(("heard", "scroll down please"))
+    assert not s._jobs.empty() and s._jobs.get()[0] == "for_me"

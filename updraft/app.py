@@ -293,8 +293,12 @@ class App:
 
     def on_talk(self, down: bool) -> None:
         self.note(f"talk key {'down' if down else 'up'}")
-        if self._live_on():               # Live is already listening: the key just cuts it short
-            if down:
+        if self._live_on():
+            if self.live.listen == "hold":   # hold-to-talk: Live hears you only while the key is down
+                if down:
+                    self.speaker.stop()
+                self.live.talk(down)
+            elif down:                       # Live is already listening: the key just cuts it short
                 self.speaker.stop()
                 self.live.halt()
             return
@@ -457,6 +461,19 @@ class App:
         if self.live is not None and self.live.alive:
             self.live._phase(self.live.phase)          # the Live bar shows the mode
 
+    def _talk_name(self) -> str:
+        return str(self.cfg.get("talk_key") or "").title()
+
+    def set_listen(self, how: str) -> None:
+        """The two ways Live hears you: all the time, or only while the talk key is held."""
+        self.cfg["live_listen"] = "hold" if how == "hold" else "always"
+        config.save(self.cfg)
+        if self.live is not None and self.live.alive:
+            self.live.set_listen(self.cfg["live_listen"])
+        self.overlay.status("done", L(f"Live：按住 {self._talk_name()} 说话", f"Live: hold {self._talk_name()} to talk")
+                            if how == "hold" else L("Live：一直听着", "Live: listening all the time"))
+        self._menu_changed()
+
     def _start_tray(self) -> None:
         import pystray
         from PIL import Image, ImageDraw
@@ -474,6 +491,10 @@ class App:
             return pystray.MenuItem(label, lambda: self.set_mode(mode),
                                     checked=lambda item: self.cfg["mode"] == mode, radio=True)
 
+        def listen_item(how: str, label):
+            return pystray.MenuItem(label, lambda: self.set_listen(how),
+                                    checked=lambda item: self.cfg.get("live_listen", "always") == how, radio=True)
+
         def toggle_speak() -> None:
             self.cfg["speak_replies"] = not self.cfg["speak_replies"]
             config.save(self.cfg)
@@ -482,8 +503,11 @@ class App:
             pystray.MenuItem(lambda item: L("输入请求…", "Ask…") + f"  ({self.cfg['ask_key'].upper()})",
                              lambda: self.on_ask(), default=True),
             pystray.MenuItem(lambda item: L("模型：", "Model: ") + self._provider_name(), None, enabled=False),
-            pystray.MenuItem(lambda item: L("Live：一直听着", "Live: keep listening"), lambda: self.toggle_live(),
+            pystray.MenuItem(lambda item: L("Live 实时对话", "Live"), lambda: self.toggle_live(),
                              checked=lambda item: self.live is not None and self.live.alive),
+            pystray.MenuItem(lambda item: L("Live 怎么听", "Live listens"), pystray.Menu(
+                listen_item("always", lambda item: L("一直听着，直接说", "All the time: just talk")),
+                listen_item("hold", lambda item: L(f"按住 {self._talk_name()} 才听", f"Only while I hold {self._talk_name()}")))),
             pystray.MenuItem(lambda item: L("模式", "Mode"), pystray.Menu(
                 mode_item("dry-run", lambda item: L("Dry-run：只计划和展示，不动手", "Dry-run: plan and show, press nothing")),
                 mode_item("drive", lambda item: L("Drive：使用我的鼠标和键盘", "Drive: use my mouse and keyboard")),

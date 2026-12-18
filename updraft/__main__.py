@@ -125,6 +125,9 @@ def cmd_set(name: str, value: str) -> int:
         parsed = int(value)
     else:
         parsed = value
+    if name == "live_listen" and parsed not in ("always", "hold"):
+        print("live_listen is always or hold")
+        return 2
     if name == "confirm":
         from .safety import CONFIRM_LEVELS
         if parsed not in CONFIRM_LEVELS:

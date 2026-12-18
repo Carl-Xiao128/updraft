@@ -128,6 +128,8 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 | `live` | `false` | 随程序启动 Live |
 | `live_provider` / `live_model` | `openai` / 空 | `openai` 或 `gemini`；模型留空用该服务的默认 |
 | `live_voice` | `false` | 语音回复 |
+| `live_listen` | `always` | Live 怎么听：`always`（麦克风一直开着）或 `hold`（只在按住说话键时听，其余时间不发送任何环境声音）。菜单“Live 怎么听”里也能切换 |
+| `live_words` | 空 | 你常说的名字和术语，用逗号分开（`JEPA, Updraft`），让 Live 听得准 |
 | `live_silence_ms` | `300` | 说完后安静多久才开始动手；如果话没说完就被打断，把它调大 |
 | `confirm` | `risky` | 什么时候先问你：`always`（都问）、`risky`（只问无法撤销或会运行东西的操作：发送、删除、付款、终端）、`never`（从不问）。密码、支付信息、命令行和脚本无论如何都会拒绝 |
 | `decide_provider` | `auto` | 谁来回答是非判断；`auto` 跟随 Live |

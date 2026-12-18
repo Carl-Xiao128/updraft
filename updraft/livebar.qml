@@ -12,8 +12,9 @@ Window {
     readonly property string cn: "Microsoft YaHei UI"
     function tr(zh, en) { return bridge.lang === "zh" ? zh : en }
     readonly property color tint: ({ hearing: "#ff5c7a", thinking: "#7aa2ff", working: "#39d0b8",
-                                     stopped: "#ffb000", connecting: "#8f98ad" })[phase] || "#39d0b8"
-    readonly property string word: ({
+                                     stopped: "#ffb000", connecting: "#8f98ad" })[phase] || (phase.indexOf("hold:") === 0 ? "#8f98ad" : "#39d0b8")
+    readonly property bool holdMode: phase.indexOf("hold:") === 0
+    readonly property string word: holdMode ? tr("按住 " + phase.slice(5) + " 说话", "Hold " + phase.slice(5) + " to talk") : ({
         connecting: tr("连接中…", "Connecting…"), listening: tr("在听，直接说", "Listening: just talk"),
         hearing: tr("正在听你说", "Hearing you"), thinking: tr("思考中", "Thinking"),
         working: tr("执行中", "Working"), stopped: tr("已停止，说话继续", "Stopped: talk to go on") })[phase] || ""
