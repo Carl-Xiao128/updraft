@@ -11,6 +11,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20      # a hung step ends here, not after GitHub's six hours
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

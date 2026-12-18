@@ -19,6 +19,7 @@ jobs:
           - os: windows-latest
             name: windows-x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20      # a hung step ends here, not after GitHub's six hours
     defaults:
       run:
         shell: bash
@@ -73,6 +74,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20      # a hung step ends here, not after GitHub's six hours
     permissions:
       contents: write
     steps:
