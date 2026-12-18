@@ -177,7 +177,31 @@ class App:
         planner = self._provider_name()
         return setup_mod.state(self.cfg, checks=getattr(system, "checks", None),
                                planner="" if planner in ("demo", "no model") else planner,
-                               can_restart=system.relaunch(start=False))
+                               can_restart=system.relaunch(start=False), claude_ready=self._claude_ready())
+
+    def _claude_ready(self) -> bool:
+        """Is Claude usable as the planner? Asking Claude Code takes a moment, so the answer is kept a minute."""
+        at, ok = getattr(self, "_claude_seen", (0.0, False))
+        if time.monotonic() - at > 60:
+            ok = providers.resolve_auto() != "demo"
+            self._claude_seen = (time.monotonic(), ok)
+        return ok
+
+    def set_planner(self, spec: str, ask_for_key: bool = True) -> None:
+        """Choose who plans the longer jobs, from the menu or the setup window. Takes effect on the next job."""
+        offered = dict(setup_mod.PLANNERS)
+        if spec not in offered or spec == self.cfg.get("provider"):
+            return
+        self.cfg["provider"] = spec
+        config.save(self.cfg)
+        self._provider = None
+        self._menu_changed()
+        self.note(f"planner: {spec}")
+        if not setup_mod.planner_ready(spec, claude_ready=self._claude_ready()):
+            if ask_for_key:
+                self.show_setup()                          # nothing to run it with yet: the window says what is missing
+        else:
+            self.overlay.status("done", L("较长的任务现在交给：", "Longer jobs now go to: ") + offered[spec])
 
     def show_setup(self) -> None:
         if not self.overlay.setup(show=True, state=self._setup_state()):
@@ -212,6 +236,8 @@ class App:
                 self.cfg["live_provider"], self.cfg["decide_provider"] = str(m["value"]), "auto"
                 config.save(self.cfg)
                 self._menu_changed()
+        elif what == "planner":
+            self.set_planner(str(m.get("value", "")), ask_for_key=False)
         elif what == "model":
             value = str(m.get("value", "")).strip()[:80]
             if value != str(self.cfg.get("live_model") or ""):
@@ -579,6 +605,13 @@ class App:
             return pystray.MenuItem(label, lambda: self.set_service(service),
                                     checked=lambda item: str(self.cfg.get("live_provider") or "openai") == service, radio=True)
 
+        def planner_item(spec: str, label: str):
+            return pystray.MenuItem(label, lambda: self.set_planner(spec),
+                                    checked=lambda item: str(self.cfg.get("provider") or "auto") == spec, radio=True)
+
+        def own_planner() -> bool:
+            return str(self.cfg.get("provider") or "auto") not in dict(setup_mod.PLANNERS)
+
         def toggle_speak() -> None:
             self.cfg["speak_replies"] = not self.cfg["speak_replies"]
             config.save(self.cfg)
@@ -591,6 +624,10 @@ class App:
                              checked=lambda item: self.live is not None and self.live.alive),
             pystray.MenuItem(lambda item: L("Live 服务", "Live service"), pystray.Menu(
                 service_item("openai", "OpenAI"), service_item("gemini", "Google"))),
+            pystray.MenuItem(lambda item: L("较长任务交给", "Longer jobs go to"), pystray.Menu(
+                *[planner_item(spec, label) for spec, label in setup_mod.PLANNERS],
+                pystray.MenuItem(lambda item: str(self.cfg.get("provider")), None, checked=lambda item: True, radio=True,
+                                 enabled=False, visible=lambda item: own_planner()))),
             pystray.MenuItem(lambda item: L("Live 怎么听", "Live listens"), pystray.Menu(
                 listen_item("always", lambda item: L("一直听着，直接说", "All the time: just talk")),
                 listen_item("hold", lambda item: L(f"按住 {self._talk_name()} 才听", f"Only while I hold {self._talk_name()}")))),

@@ -21,20 +21,42 @@ SERVICES = {
 }
 
 
+# The planners a person can pick for longer jobs, without typing a model name. "auto" is Claude: an
+# Anthropic key if there is one, else Claude Code. Anything else set by hand (`updraft set provider …`)
+# is kept and shown as it is.
+PLANNERS = (("auto", "Claude"), ("openai:gpt-6.3-astra", "OpenAI · gpt-6.3-astra"))
+
+
+def planner_ready(spec: str, get_key=config.get_key, claude_ready: bool = False) -> bool:
+    """Is there what this planner needs: a key for a hosted one, Claude Code or a key for Claude?"""
+    vendor = spec.partition(":")[0].lower()
+    if vendor in ("auto", "anthropic", "claude-cli"):
+        return bool(claude_ready)
+    if vendor in ("openai", "openrouter"):
+        return bool(get_key(vendor))
+    return True
+
+
 def needed(cfg: dict, get_key=config.get_key) -> bool:
     """Show the setup window unasked? Only to someone who has not been through it and has no Live key."""
     return not cfg.get("setup_done") and not any(get_key(v) for v in SERVICES)
 
 
-def state(cfg: dict, get_key=config.get_key, checks=None, planner: str = "", can_restart: bool = False) -> dict:
+def state(cfg: dict, get_key=config.get_key, checks=None, planner: str = "", can_restart: bool = False,
+          claude_ready: bool = False) -> dict:
     """Everything the window shows. No key is in it: only whether there is one."""
     service = str(cfg.get("live_provider") or "openai").lower()
+    chosen = str(cfg.get("provider") or "auto")
+    offered = list(PLANNERS) + ([] if chosen in dict(PLANNERS) else [(chosen, chosen)])
     return {
         "service": service if service in SERVICES else "openai",
         "keys": {v: bool(get_key(v)) for v in SERVICES},
         "permissions": [{"name": what.split(":")[0].strip(), "what": what.partition(":")[2].strip(), "ok": bool(ok)}
                         for ok, what, _ in (checks() if checks else [])],
-        "planner": planner,                    # "" when neither Claude Code nor an Anthropic key is there
+        "planner": planner,                    # "" when the chosen planner cannot be used yet
+        "planner_spec": chosen,
+        "planners": [{"spec": spec, "label": label, "ok": planner_ready(spec, get_key, claude_ready)}
+                     for spec, label in offered],
         "live_model": str(cfg.get("live_model") or ""),
         "can_restart": bool(can_restart),
     }

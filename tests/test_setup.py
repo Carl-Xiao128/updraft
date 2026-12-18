@@ -78,3 +78,42 @@ def test_setup_buttons_reach_the_app_and_every_system_can_be_asked_to_start_agai
     fx._answer({"t": "setup", "what": "service", "value": "gemini"})
     assert got == [{"t": "setup", "what": "service", "value": "gemini"}]
     assert unsupported.relaunch() is False and system.relaunch(start=False) in (True, False)
+
+
+def test_the_planner_is_a_choice_and_says_whether_it_can_run():
+    from updraft import setup as s
+    specs = [spec for spec, _ in s.PLANNERS]
+    assert specs[0] == "auto" and "openai:gpt-6.3-astra" in specs
+    no_key, has_key = (lambda vendor: None), (lambda vendor: "k" * 20 if vendor == "openai" else None)
+    assert s.planner_ready("openai:gpt-6.3-astra", no_key) is False and s.planner_ready("openai:gpt-6.3-astra", has_key) is True
+    assert s.planner_ready("auto", has_key, claude_ready=False) is False and s.planner_ready("auto", no_key, claude_ready=True) is True
+    assert s.planner_ready("ollama:llama", no_key) is True                       # a local model needs nothing
+
+    st = s.state({"provider": "openai:gpt-6.3-astra"}, get_key=has_key, claude_ready=False)
+    assert st["planner_spec"] == "openai:gpt-6.3-astra"
+    assert [(p["spec"], p["ok"]) for p in st["planners"]] == [("auto", False), ("openai:gpt-6.3-astra", True)]
+    st = s.state({"provider": "ollama:llama"}, get_key=no_key)                   # one set by hand is kept and shown
+    assert st["planners"][-1] == {"spec": "ollama:llama", "label": "ollama:llama", "ok": True}
+    assert "k" * 20 not in str(st)
+
+
+def test_choosing_a_planner_saves_it_and_only_offered_ones_are_taken(monkeypatch):
+    from updraft import app as app_mod, config
+    saved, shown = [], []
+
+    class Quiet:
+        def status(self, *a, **k): shown.append(a)
+        def setup(self, **k): shown.append(("setup", k)); return True
+    a = app_mod.App.__new__(app_mod.App)
+    a.cfg, a.overlay, a._provider, a._tray = {"provider": "auto"}, Quiet(), object(), None
+    a._claude_seen = (10 ** 12, True)
+    a.note = lambda *x, **k: None
+    a._menu_changed = lambda: None
+    monkeypatch.setattr(config, "save", lambda cfg: saved.append(dict(cfg)))
+    monkeypatch.setattr(config, "get_key", lambda vendor: "k" * 20)
+    a.set_planner("rm -rf:evil")
+    assert not saved and a.cfg["provider"] == "auto"                             # not one of the offered ones
+    a.set_planner("openai:gpt-6.3-astra")
+    assert saved[-1]["provider"] == "openai:gpt-6.3-astra" and a._provider is None      # the next job builds the new one
+    a._setup_do({"what": "planner", "value": "auto"})
+    assert a.cfg["provider"] == "auto"

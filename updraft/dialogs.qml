@@ -205,7 +205,8 @@ QtObject {
     // a key typed here is handed to the app and the field is emptied at once.
     property Window setupWin: Window {
         id: sw
-        property var st: ({ service: "openai", keys: ({}), permissions: [], planner: "", live_model: "", can_restart: false })
+        property var st: ({ service: "openai", keys: ({}), permissions: [], planner: "", planner_spec: "auto", planners: [],
+                            live_model: "", can_restart: false })
         property string note: ""
         property bool noteBad: false
         property bool busy: false
@@ -387,8 +388,25 @@ QtObject {
                 Text { width: parent.width; wrapMode: Text.Wrap; color: "#7d8597"; font.family: dialogs.cn; font.pixelSize: 12
                        text: sw.st.planner !== ""
                              ? sw.tr("较长的任务交给：", "Longer jobs go to: ") + sw.st.planner
-                             : sw.tr("可选：较长的任务需要 Claude。安装 Claude Code 后运行 claude 并登录即可，不需要密钥。",
-                                     "Optional: longer jobs need Claude. Install Claude Code, run `claude` and sign in; no key needed.") }
+                             : sw.tr("可选：较长的任务要有一个规划模型。Claude：安装 Claude Code 后运行 claude 并登录，不需要密钥。OpenAI：用上面的 OpenAI 密钥。",
+                                     "Optional: longer jobs need a planner. Claude: install Claude Code, run `claude` and sign in; no key needed. OpenAI: uses the OpenAI key above.") }
+                Row {
+                    spacing: 8
+                    Repeater {
+                        model: sw.st.planners || []
+                        Rectangle {
+                            required property var modelData
+                            property bool chosen: modelData.spec === sw.st.planner_spec
+                            width: chip.implicitWidth + 26; height: 30; radius: 15
+                            color: chosen ? "#16302c" : "#161a26"; opacity: modelData.ok ? 1 : 0.55
+                            border.width: 1; border.color: chosen ? "#3fd9b6" : "#2a3042"
+                            Text { id: chip; anchors.centerIn: parent; text: modelData.label + (modelData.ok ? "" : sw.tr("（未就绪）", " (not ready)"))
+                                   color: chosen ? "#e8edf7" : "#aab2c5"; font.family: dialogs.cn; font.pixelSize: 12 }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: sw.tell("planner", { value: modelData.spec }) }
+                        }
+                    }
+                }
                 Text { text: (sw.advanced ? "▾ " : "▸ ") + sw.tr("高级", "Advanced"); color: "#8a93a8"; font.family: dialogs.cn
                        font.pixelSize: 12
                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sw.advanced = !sw.advanced } }

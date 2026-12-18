@@ -51,6 +51,10 @@ Freefall. Not a port of either.
 One key for one service is all Live needs. Model names are under "Advanced" in that window and in the settings
 below; the menu's "Live service" switches between OpenAI and Google without a restart.
 
+Longer jobs go to a planner. The menu's "Longer jobs go to" (and the same choice in the setup
+window) picks it: Claude, through Claude Code or an Anthropic key, or OpenAI's `gpt-6.3-astra`
+with the OpenAI key you already gave. Any other model is set by hand: `updraft set provider …`.
+
 ## Install from source
 
 Needs Windows 10/11 and Python 3.11 or newer. A GPU is optional (speech to

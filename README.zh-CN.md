@@ -35,6 +35,8 @@
 
 Live 只需要一个服务的一个密钥。模型名称在窗口的“高级”里；菜单的“Live 服务”可以不重启就在 OpenAI 和 Google 之间切换。
 
+较长的任务交给规划模型。菜单的“较长任务交给”（设置窗口里也有同样的选择）可以选：Claude（通过 Claude Code 或 Anthropic 密钥），或 OpenAI 的 `gpt-6.3-astra`（用你已填的 OpenAI 密钥）。其他模型用命令设置：`updraft set provider …`。
+
 ## 从源码安装
 
 需要 Windows 10/11 和 Python 3.11 以上。显卡可选（有显卡语音识别更快）。
