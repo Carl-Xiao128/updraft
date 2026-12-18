@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "updraft"
 version = "0.1.8"
-description = "Talk, it clicks. A voice and screen agent for Windows and macOS."
+description = "Voice and screen assistance for Windows and macOS."
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "mss", "pillow", "numpy", "sounddevice", "faster-whisper", "zhconv", "PySide6-Essentials", "uiautomation; sys_platform == 'win32'", "websockets>=13", "truststore",
     "pyobjc-framework-Quartz; sys_platform == 'darwin'", "pyobjc-framework-ApplicationServices; sys_platform == 'darwin'",
@@ -24,6 +26,9 @@ updraft = "updraft.__main__:main"
 
 [tool.setuptools]
 packages = ["updraft", "updraft.platform"]
+
+[tool.setuptools.package-data]
+updraft = ["assets/updraft.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

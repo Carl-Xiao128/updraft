@@ -67,8 +67,9 @@ to a GitHub release. It refuses a tag that does not match the version in the cod
 on the Actions page builds both without releasing (once the workflow is on the default branch);
 the files are kept 14 days as run artifacts.
 
-The Windows zip holds `Updraft.exe` (the tray app, no console window) and `updraft-cli.exe`
-(the commands: `updraft-cli doctor`). Both builds are unsigned, and the Windows one has not been run.
+The Windows zip contains `Updraft.exe` for the tray app and `updraft-cli.exe` for commands such as
+`updraft-cli doctor`. Both builds are unsigned. The release workflow runs
+`updraft-cli.exe --version` as a startup check. Real Windows desktop validation is pending.
 
 CI runs the unit tests on Windows and macOS for every push
 (`.github/workflows/tests.yml`). On macOS they import the macOS backend; the tests themselves use the
@@ -105,20 +106,6 @@ fake desktop, so they need no permissions.
   tolerance.
 - **Events are not enough.** Some apps (the Windows calculator) send no
   accessibility events for button presses. Confirm results by reading state.
-
-## Releasing
-
-Not set up yet. The plan:
-
-1. Bump `version` in `pyproject.toml`, tag `vX.Y.Z`.
-2. Build a Windows bundle (PyInstaller or Briefcase) that includes Python,
-   PySide6 and the QML files; the speech model downloads on first use.
-3. Sign the executable. Unsigned builds trigger SmartScreen warnings, and the
-   project's own DLL policy only trusts signed code.
-4. Attach the bundle to a GitHub release from a tag-triggered workflow.
-
-Before a public release: choose a licence, and review the dependency licences
-(PySide6 is LGPL).
 
 ## Conventions
 

@@ -7,6 +7,7 @@ import queue
 import re
 import threading
 import time
+from pathlib import Path
 
 from . import config, providers
 from . import setup as setup_mod
@@ -582,12 +583,9 @@ class App:
 
     def _start_tray(self) -> None:
         import pystray
-        from PIL import Image, ImageDraw
-        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.ellipse((2, 2, 62, 62), fill=(27, 29, 34, 255), outline=(57, 208, 184, 255), width=4)
-        d.line((18, 38, 32, 22, 46, 38), fill=(57, 208, 184, 255), width=6, joint="curve")
-        d.line((18, 50, 32, 36, 46, 50), fill=(122, 162, 255, 255), width=5, joint="curve")
+        from PIL import Image
+        with Image.open(Path(__file__).with_name("assets") / "updraft.png") as icon:
+            img = icon.resize((64, 64), Image.Resampling.LANCZOS)
 
         def lang_item(code: str, label: str):
             return pystray.MenuItem(label, lambda: self.set_language(code),
