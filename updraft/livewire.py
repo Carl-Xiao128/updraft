@@ -50,7 +50,7 @@ class OpenAIWire:
     def setup(self, prompt: str, tools: list, cfg: dict, speak: bool, respond: bool, close_mic: bool) -> list[dict]:
         from . import live
         return [live.session_update(prompt, speak, respond=respond, voice=str(cfg.get("live_voice_name") or "marin"),
-                                    hearing=live.hearing_hint(cfg), close_mic=close_mic)]
+                                    hearing=live.hearing_hint(cfg), close_mic=close_mic, silence_ms=silence_ms(cfg))]
 
     def is_ready(self, message: dict) -> bool:
         return True
@@ -132,7 +132,8 @@ class GeminiWire:
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
             "realtimeInputConfig": {"activityHandling": "START_OF_ACTIVITY_INTERRUPTS",
-                                    "automaticActivityDetection": {"silenceDurationMs": 550, "prefixPaddingMs": 300}},
+                                    "automaticActivityDetection": {"silenceDurationMs": silence_ms(cfg), "prefixPaddingMs": 300,
+                                                                   "endOfSpeechSensitivity": "END_SENSITIVITY_HIGH"}},
             "contextWindowCompression": {"slidingWindow": {}},     # or sound plus pictures end after two minutes
             "sessionResumption": {},
         }
@@ -235,13 +236,27 @@ class GeminiWire:
         return [{"toolResponse": {"functionResponses": [{"id": call_id, "name": name, "response": result}]}}]
 
     def image(self, item: str, jpeg_b64: str, text: str | None) -> list[dict]:
-        return [{"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": jpeg_b64}}}]
+        out = [{"realtimeInput": {"video": {"mimeType": "image/jpeg", "data": jpeg_b64}}}]
+        if text:
+            # A look nobody asked for: its words (the window, the numbered controls) go in as context that
+            # asks for no reply. Without them the model has the picture only and guesses at control numbers.
+            out += self.text(text, respond=False)
+        return out
 
     def forget(self, item: str) -> list[dict]:
         return []
 
 
 WIRES = {"openai": OpenAIWire, "gemini": GeminiWire}
+
+
+def silence_ms(cfg: dict) -> int:
+    """How long the quiet after speech must last before the turn counts as finished. Shorter starts the
+    work sooner; too short cuts a slow speaker off mid-sentence."""
+    try:
+        return max(150, min(2000, int(cfg.get("live_silence_ms") or 300)))
+    except (TypeError, ValueError):
+        return 300
 
 
 def wire_for(cfg: dict):

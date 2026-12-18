@@ -22,6 +22,14 @@ Use `python -X utf8` when a script prints Chinese.
 anything that depends on real Windows behaviour also gets a live check and a
 note of what was measured.
 
+## Timing Live
+
+`.venv/bin/python tests/live_timing.py gemini 3` (or `openai`) speaks two recorded requests to the
+real service and prints, in seconds after the last sound, when the turn ended, when the model
+called a tool and when the desktop was first touched. macOS only (it uses `say`), fake desktop,
+a few thousand tokens per run. Use it before and after any change to the prompt, the pause
+(`live_silence_ms`) or what is sent when speech starts.
+
 ## Building the app
 
 ```

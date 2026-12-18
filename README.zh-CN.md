@@ -128,6 +128,7 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 | `live` | `false` | 随程序启动 Live |
 | `live_provider` / `live_model` | `openai` / 空 | `openai` 或 `gemini`；模型留空用该服务的默认 |
 | `live_voice` | `false` | 语音回复 |
+| `live_silence_ms` | `300` | 说完后安静多久才开始动手；如果话没说完就被打断，把它调大 |
 | `decide_provider` | `auto` | 谁来回答是非判断；`auto` 跟随 Live |
 
 用 `updraft-cli.cmd set <设置> <值>` 修改，`updraft-cli.cmd config` 查看。开机自启：运行 `autostart-on.ps1`（取消用 `autostart-off.ps1`）。

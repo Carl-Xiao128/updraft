@@ -378,3 +378,32 @@ def test_failed_steps_are_drawn_as_failed():
         assert not went_wrong(fine), fine
     qml = (Path(lv.__file__).parent / "overlay.qml").read_text(encoding="utf-8")
     assert "refused|error|failed|" in qml                           # the panel uses the same list
+
+
+def test_a_pushed_look_carries_its_controls_on_both_services_and_the_pause_is_a_setting():
+    from updraft.livewire import GeminiWire, OpenAIWire, silence_ms
+    g = GeminiWire().image("img_1", "AAAA", "[the screen now, from Updraft]\n#1 Edit Search")
+    assert "video" in g[0]["realtimeInput"]
+    turn = g[1]["clientContent"]                                   # the words ride along and ask for no reply
+    assert "#1 Edit Search" in turn["turns"][0]["parts"][0]["text"] and turn["turnComplete"] is False
+    assert len(GeminiWire().image("img_1", "AAAA", None)) == 1     # an asked-for look answers through the tool result
+    setup = GeminiWire().setup("p", lv.TOOLS, {"live_silence_ms": 450}, speak=False, respond=True, close_mic=False)[0]["setup"]
+    assert setup["realtimeInputConfig"]["automaticActivityDetection"]["silenceDurationMs"] == 450
+    update = OpenAIWire().setup("p", lv.TOOLS, {}, speak=False, respond=True, close_mic=False)[0]
+    assert update["session"]["audio"]["input"]["turn_detection"]["silence_duration_ms"] == 300
+    assert silence_ms({"live_silence_ms": 5}) == 150 and silence_ms({"live_silence_ms": "x"}) == 300
+    assert "without calling `look` first" in lv.PROMPT
+
+
+def test_talking_brings_a_look_the_model_can_act_on_without_asking():
+    d = FakeDesktop([el(1, "Edit", "Search")])
+    s = gemini(d)
+    s._last_view = 0.0
+    s._on(("speech", True))
+    job = s._jobs.get_nowait()
+    assert job == ("glance",)
+    s._show(*s.agent.view(), respond_with="")                      # what the worker does with that job
+    assert any("clientContent" in m for m in s.sent)
+    s._on(("heard", "click search"))
+    out = s._tool("act", {"lines": ["click #1"]})                  # no look call in between
+    assert out["results"] == ["click #1 -> ok"]

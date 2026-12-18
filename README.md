@@ -143,6 +143,10 @@ Google's free tier, what you send is used to improve Google's products; the paid
   (use `live_headphones true` with headphones, so it can hear you while it talks).
 - **Cost.** A realtime model bills audio and pictures by the token and costs far more
   than push to talk. `updraft set live_model gpt-realtime-2.1-mini` is cheaper and chattier.
+- Updraft sends the model a look at the screen (the numbered controls and a picture) the moment
+  you start talking, so it can act as soon as you stop instead of asking for a look first.
+  Measured with a recorded voice and a fake desktop (`tests/live_timing.py`): the first action
+  starts 0.6 to 1.3 s after the last sound on both services; on Gemini it was 1.4 to 2.1 s before.
 - `updraft set live_for_me true` adds a fast check (OpenAI's decision model) that a
   sentence was meant for Updraft before it answers, at about a second per sentence.
 - Long jobs are handed to the usual planner with the `task` tool; `check` asks the
@@ -216,6 +220,7 @@ updraft-cli.cmd transcribe clip.wav       speech to text for a file
 | `live_provider`, `live_model` | `openai`, empty | `openai` or `gemini`; empty model means the service's default |
 | `live_voice`, `live_headphones` | `false`, `false` | Spoken answers; keep listening while it speaks |
 | `live_for_me` | `false` | Check each sentence was meant for Updraft (OpenAI Live only) |
+| `live_silence_ms` | `300` | Quiet after you speak before Updraft starts; raise it if you get cut off mid-sentence |
 | `decide_provider`, `decide_model` | `auto`, empty | Who answers the yes/no checks; `auto` follows Live |
 
 Start with Windows: run `autostart-on.ps1` (undo with `autostart-off.ps1`).

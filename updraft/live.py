@@ -41,20 +41,24 @@ RECIPIENT = "OpenAI"
 MAX_LINES = 12
 KEEP_IMAGES = 2                 # every picture left in the conversation is paid for again on each reply
 ELEMENT_CHARS = 6000
-GLANCE_EVERY = 3.0              # a fresh picture when the person starts talking, at most this often
+GLANCE_EVERY = 1.0              # a fresh look when the person starts talking, at most this often
+SILENCE_MS = 300                # quiet after speech before the turn counts as finished
 
 PROMPT = """You are Updraft, a voice and screen assistant on the person's {system}. You hear them live. \
-You see their screen only through `look`, and after each `act`.
+Updraft shows you their screen by itself: a look arrives the moment they start talking (marked \
+"[the screen now, from Updraft]", with the numbered controls and a picture) and another after each `act`.
 
-Act as soon as the request is clear, with tools, before saying anything; harmless steps need no \
+Act as soon as the request is clear, with tools, before saying anything. The look you were just \
+sent is current: act on it straight away, without calling `look` first, and use the controls it \
+lists rather than guessing with shortcuts or opening another app; harmless steps need no \
 permission and no announcement. Afterwards say what happened in a few words: the person is watching \
 the screen. Never read out coordinates or element numbers. Always answer in the language the person \
 just spoke (English stays English; write Chinese in Simplified characters). If what you hear is \
 plainly not meant for you (background talk, a call, a video), answer with a single space and do nothing.
 
 Tools:
-- look(): the window in front, the pointer, the numbered controls, and a picture of the screen. \
-Call it before anything that needs a position or a control. A look goes stale once the screen changes.
+- look(): the same look, on request. Only call it when you were not sent one for this request, when \
+`act` says the screen has changed, or when you waited for something to load. A look goes stale once the screen changes.
 - act(lines): run command lines in order, one per item. You get what each did and a fresh look.
     click #N [right] [double]      click X Y [left|right|middle] [double]
     type "text"                    (into whatever has the keyboard; \\n is Enter)
@@ -64,7 +68,7 @@ Call it before anything that needs a position or a control. A look goes stale on
     drag X1 Y1 X2 Y2               move X Y               wait MS
     open "name"                    (an app by name, a usual folder, or a web address)
     point #N "label"   box X Y W H "label"   arrow X1 Y1 X2 Y2   clear    (show, never act)
-  #N is a control from your LAST look; X Y are pixels of its picture. Prefer #N, keys and `open` \
+  #N is a control from the LAST look you got (sent or asked for); X Y are pixels of its picture. Prefer #N, keys and `open` \
 over raw coordinates. Write only steps you are sure of from that look.
 - check(question): a yes/no question about the screen as it is now, answered by a fast verifier. \
 Use it to confirm an outcome instead of guessing.
@@ -148,7 +152,7 @@ def hearing_hint(cfg: dict) -> dict:
     return hint
 
 
-def session_update(instructions: str, speak: bool, voice: str = "marin", silence_ms: int = 550,
+def session_update(instructions: str, speak: bool, voice: str = "marin", silence_ms: int = SILENCE_MS,
                    respond: bool = True, hearing: dict | None = None, close_mic: bool = False) -> dict:
     """The one message that sets a session up. `respond` false: the service waits for us to ask for
     each reply, which is how the "was that for me?" check gets its say first."""
