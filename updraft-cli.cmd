@@ -1,0 +1,3 @@
+@echo off
+rem Updraft command line: updraft doctor, updraft run "scroll down", updraft set mode drive ...
+"%~dp0.venv\Scripts\python.exe" -m updraft %*
