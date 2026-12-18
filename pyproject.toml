@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "updraft"
-version = "0.1.6"
+version = "0.1.7"
 description = "Talk, it clicks. A voice and screen agent for Windows and macOS."
 requires-python = ">=3.11"
 dependencies = [
