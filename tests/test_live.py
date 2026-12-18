@@ -528,3 +528,10 @@ def test_a_reply_goes_to_the_side_panel_and_not_also_to_the_middle_of_the_screen
     quiet.ui.say = lambda text: said.append(text)
     quiet.lines(['say "Hello."'], "hi")
     assert said == ["Hello."]
+
+
+def test_the_transcriber_is_a_setting_with_a_default():
+    from updraft import config, live as lv
+    assert config.DEFAULTS["live_transcribe"] == ""
+    assert lv.hearing_hint({})["model"] == "gpt-4o-transcribe"
+    assert lv.hearing_hint({"live_transcribe": "gpt-live-transcribe"})["model"] == "gpt-live-transcribe"

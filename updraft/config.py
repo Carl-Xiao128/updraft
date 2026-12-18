@@ -36,6 +36,7 @@ DEFAULTS = {
     "hide_from_capture": False,  # true: Updraft's panel and bar never appear in screenshots or screen sharing (Windows: the pictures for the model cover them instead)
     "live_listen": "always",     # how Live hears you: always (open microphone) | hold (only while the talk key is down)
     "live_words": "",            # names and terms you say often, separated by commas, so they are heard right
+    "live_transcribe": "",       # OpenAI Live: the model that writes down what you said; empty is gpt-4o-transcribe
     "live_silence_ms": 300,      # quiet after speech before the turn counts as finished; raise it if you get cut off
     "live_for_me": False,        # a fast check, before each reply, that the sentence was meant for Updraft
     "consent": [], "transcript": True, "side_panel": True, "panel_seconds": 60, "edge_glow": True, "language": "en", "smooth_ui": True, "pointer_dot": False,               # services you agreed may receive your screen
