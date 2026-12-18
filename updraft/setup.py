@@ -21,16 +21,19 @@ SERVICES = {
 }
 
 
-# The planners a person can pick for longer jobs, without typing a model name. "auto" is Claude: an
-# Anthropic key if there is one, else Claude Code. Anything else set by hand (`updraft set provider …`)
-# is kept and shown as it is.
-PLANNERS = (("auto", "Claude"), ("openai:gpt-6.3-astra", "OpenAI · gpt-6.3-astra"))
+# The planners a person can pick for longer jobs, without typing a model name. "auto" is OpenAI's
+# planner when there is an OpenAI key, else Claude (an Anthropic key, then Claude Code). Anything
+# else set by hand (`updraft set provider …`) is kept and shown as it is.
+PLANNERS = (("auto", "Automatic"), ("openai:gpt-6.3-astra", "OpenAI · gpt-6.3-astra"),
+            ("claude-cli:opus", "Claude · Opus (Claude Code)"))
 
 
 def planner_ready(spec: str, get_key=None, claude_ready: bool = False) -> bool:
     """Is there what this planner needs: a key for a hosted one, Claude Code or a key for Claude?"""
     vendor = spec.partition(":")[0].lower()
-    if vendor in ("auto", "anthropic", "claude-cli"):
+    if vendor == "auto":
+        return bool(claude_ready) or bool((get_key or config.get_key)("openai"))
+    if vendor in ("anthropic", "claude-cli"):
         return bool(claude_ready)
     if vendor in ("openai", "openrouter"):
         return bool((get_key or config.get_key)(vendor))

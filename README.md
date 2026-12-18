@@ -61,8 +61,8 @@ One key for one service is all Live needs. Model names are under "Advanced" in t
 below; the menu's "Live service" switches between OpenAI and Google without a restart.
 
 Longer jobs go to a planner. The menu's "Longer jobs go to" (and the same choice in the setup
-window) picks it: Claude, through Claude Code or an Anthropic key, or OpenAI's `gpt-6.3-astra`
-with the OpenAI key you already gave. Any other model is set by hand: `updraft set provider …`.
+window) picks it: Automatic (OpenAI's `gpt-6.3-astra` when there is an OpenAI key, else Claude),
+OpenAI's `gpt-6.3-astra` with the OpenAI key you already gave, or Claude through Claude Code. Any other model is set by hand: `updraft set provider …`.
 
 ## Install from source
 
@@ -118,8 +118,8 @@ The commands below are written as `updraft-cli.cmd …` (Windows). On macOS use
 | OpenAI's `gpt-6.3-astra` | Menu > "Longer jobs go to" > OpenAI. Uses the OpenAI key saved for Live |
 | OpenAI, OpenRouter, any compatible server | `updraft-cli.cmd key set openrouter`, then `set provider openrouter:<model id>` |
 
-With `provider = auto` (the default) Updraft uses an Anthropic key if there is
-one, else your signed-in Claude Code, else a scripted demo. Both Claude paths
+With `provider = auto` (the default) Updraft uses OpenAI's `gpt-6.3-astra` if there is an
+OpenAI key, else an Anthropic key, else your signed-in Claude Code, else a scripted demo. Both Claude paths
 default to Claude Opus 5.5; `claude-cli:sonnet` is quicker per step.
 
 Keys can also go in a `.env` file in the checkout (see `.env.example`; git ignores it).

@@ -428,7 +428,19 @@ def cli_signed_in() -> bool:
         return False
 
 
+OPENAI_PLANNER = "openai:gpt-6.3-astra"
+
+
+def claude_ready() -> bool:
+    """Can a Claude planner be used here: an Anthropic key, or a signed-in Claude Code?"""
+    return bool(config.get_key("anthropic")) or cli_signed_in()
+
+
 def resolve_auto() -> str:
+    """What `auto` means on this machine: OpenAI's planner when there is an OpenAI key, else Claude
+    (an Anthropic key, then a signed-in Claude Code), else the scripted demo."""
+    if config.get_key("openai"):
+        return OPENAI_PLANNER
     if config.get_key("anthropic"):
         return "anthropic:claude-opus-5-5"
     if cli_signed_in():

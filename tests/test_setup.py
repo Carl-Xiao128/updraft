@@ -86,12 +86,15 @@ def test_the_planner_is_a_choice_and_says_whether_it_can_run():
     assert specs[0] == "auto" and "openai:gpt-6.3-astra" in specs
     no_key, has_key = (lambda vendor: None), (lambda vendor: "k" * 20 if vendor == "openai" else None)
     assert s.planner_ready("openai:gpt-6.3-astra", no_key) is False and s.planner_ready("openai:gpt-6.3-astra", has_key) is True
-    assert s.planner_ready("auto", has_key, claude_ready=False) is False and s.planner_ready("auto", no_key, claude_ready=True) is True
+    # automatic runs on an OpenAI key or on Claude; with neither there is nothing to run it with
+    assert s.planner_ready("auto", has_key, claude_ready=False) is True and s.planner_ready("auto", no_key, claude_ready=True) is True
+    assert s.planner_ready("auto", no_key, claude_ready=False) is False
+    assert s.planner_ready("claude-cli:opus", has_key, claude_ready=False) is False
     assert s.planner_ready("ollama:llama", no_key) is True                       # a local model needs nothing
 
     st = s.state({"provider": "openai:gpt-6.3-astra"}, get_key=has_key, claude_ready=False)
     assert st["planner_spec"] == "openai:gpt-6.3-astra"
-    assert [(p["spec"], p["ok"]) for p in st["planners"]] == [("auto", False), ("openai:gpt-6.3-astra", True)]
+    assert [(p["spec"], p["ok"]) for p in st["planners"]] == [("auto", True), ("openai:gpt-6.3-astra", True), ("claude-cli:opus", False)]
     st = s.state({"provider": "ollama:llama"}, get_key=no_key)                   # one set by hand is kept and shown
     assert st["planners"][-1] == {"spec": "ollama:llama", "label": "ollama:llama", "ok": True}
     assert "k" * 20 not in str(st)
@@ -117,3 +120,17 @@ def test_choosing_a_planner_saves_it_and_only_offered_ones_are_taken(monkeypatch
     assert saved[-1]["provider"] == "openai:gpt-6.3-astra" and a._provider is None      # the next job builds the new one
     a._setup_do({"what": "planner", "value": "auto"})
     assert a.cfg["provider"] == "auto"
+
+
+def test_automatic_prefers_the_openai_planner_when_there_is_an_openai_key(monkeypatch):
+    from updraft import config, providers
+    keys = {"openai": "k" * 20, "anthropic": "a" * 20}
+    monkeypatch.setattr(config, "get_key", lambda vendor: keys.get(vendor))
+    monkeypatch.setattr(providers, "cli_signed_in", lambda: True)
+    assert providers.resolve_auto() == "openai:gpt-6.3-astra"
+    del keys["openai"]
+    assert providers.resolve_auto() == "anthropic:claude-opus-5-5"
+    del keys["anthropic"]
+    assert providers.resolve_auto() == "claude-cli:opus" and providers.claude_ready() is True
+    monkeypatch.setattr(providers, "cli_signed_in", lambda: False)
+    assert providers.resolve_auto() == "demo" and providers.claude_ready() is False

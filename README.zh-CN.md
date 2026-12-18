@@ -36,7 +36,7 @@
 
 Live 只需要一个服务的一个密钥。模型名称在窗口的“高级”里；菜单的“Live 服务”可以不重启就在 OpenAI 和 Google 之间切换。
 
-较长的任务交给规划模型。菜单的“较长任务交给”（设置窗口里也有同样的选择）可以选：Claude（通过 Claude Code 或 Anthropic 密钥），或 OpenAI 的 `gpt-6.3-astra`（用你已填的 OpenAI 密钥）。其他模型用命令设置：`updraft set provider …`。
+较长的任务交给规划模型。菜单的“较长任务交给”（设置窗口里也有同样的选择）可以选：自动（有 OpenAI 密钥就用 OpenAI 的 `gpt-6.3-astra`，否则用 Claude）、OpenAI 的 `gpt-6.3-astra`（用你已填的 OpenAI 密钥），或通过 Claude Code 使用 Claude。其他模型用命令设置：`updraft set provider …`。
 
 ## 从源码安装
 
@@ -88,7 +88,7 @@ python3 -m venv .venv
 | OpenAI 的 `gpt-6.3-astra` | 菜单 >“较长任务交给”> OpenAI。用为 Live 保存的 OpenAI 密钥 |
 | OpenAI、OpenRouter 等 | `updraft-cli.cmd key set openrouter`，再 `set provider openrouter:<模型>` |
 
-`provider = auto`（默认）时：有 Anthropic 密钥就用它，否则用已登录的 Claude Code，再否则用内置演示。两条 Claude 路径默认都是 Claude Opus 5.5；`claude-cli:sonnet` 每一步更快。
+`provider = auto`（默认）时：有 OpenAI 密钥就用 OpenAI 的 `gpt-6.3-astra`，否则用 Anthropic 密钥，再否则用已登录的 Claude Code，最后是内置演示。两条 Claude 路径默认都是 Claude Opus 5.5；`claude-cli:sonnet` 每一步更快。
 
 密钥也可以写在源码目录的 `.env` 文件里（参考 `.env.example`，git 不会提交它）。环境变量优先于这个文件，文件优先于系统凭据库。
 

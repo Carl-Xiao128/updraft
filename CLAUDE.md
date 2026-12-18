@@ -41,7 +41,7 @@ lets Claude Code operate the desktop. Read `docs/ARCHITECTURE.md` first, then
 - Live mode (`live.py`, `decide.py`): OpenAI Live has run on a Mac with a real microphone and
   real apps. Both decision models answer against the real services. Not tried: spoken answers,
   the "for me?" gate against the real service, or anything Live on Windows.
-- Defaults: mode `drive`; planner Claude Opus 5.5 (`anthropic:` and `claude-cli:`).
+- Defaults: mode `drive`; planner `auto`: OpenAI `gpt-6.3-astra` with an OpenAI key, else Claude Opus 5.5 (`anthropic:`, then `claude-cli:`).
 - The split Windows backend has only been run against the unit tests since the move.
 - Not built: a Linux backend, a web-page channel, a picture path for games
   (changed-region capture plus local text recognition), multi-monitor,

@@ -183,7 +183,7 @@ class App:
         """Is Claude usable as the planner? Asking Claude Code takes a moment, so the answer is kept a minute."""
         at, ok = getattr(self, "_claude_seen", (0.0, False))
         if time.monotonic() - at > 60:
-            ok = providers.resolve_auto() != "demo"
+            ok = providers.claude_ready()
             self._claude_seen = (time.monotonic(), ok)
         return ok
 
