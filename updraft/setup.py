@@ -27,24 +27,26 @@ SERVICES = {
 PLANNERS = (("auto", "Claude"), ("openai:gpt-6.3-astra", "OpenAI · gpt-6.3-astra"))
 
 
-def planner_ready(spec: str, get_key=config.get_key, claude_ready: bool = False) -> bool:
+def planner_ready(spec: str, get_key=None, claude_ready: bool = False) -> bool:
     """Is there what this planner needs: a key for a hosted one, Claude Code or a key for Claude?"""
     vendor = spec.partition(":")[0].lower()
     if vendor in ("auto", "anthropic", "claude-cli"):
         return bool(claude_ready)
     if vendor in ("openai", "openrouter"):
-        return bool(get_key(vendor))
+        return bool((get_key or config.get_key)(vendor))
     return True
 
 
-def needed(cfg: dict, get_key=config.get_key) -> bool:
+def needed(cfg: dict, get_key=None) -> bool:
     """Show the setup window unasked? Only to someone who has not been through it and has no Live key."""
+    get_key = get_key or config.get_key          # looked up now, not when this file was loaded
     return not cfg.get("setup_done") and not any(get_key(v) for v in SERVICES)
 
 
-def state(cfg: dict, get_key=config.get_key, checks=None, planner: str = "", can_restart: bool = False,
+def state(cfg: dict, get_key=None, checks=None, planner: str = "", can_restart: bool = False,
           claude_ready: bool = False) -> dict:
     """Everything the window shows. No key is in it: only whether there is one."""
+    get_key = get_key or config.get_key
     service = str(cfg.get("live_provider") or "openai").lower()
     chosen = str(cfg.get("provider") or "auto")
     offered = list(PLANNERS) + ([] if chosen in dict(PLANNERS) else [(chosen, chosen)])
