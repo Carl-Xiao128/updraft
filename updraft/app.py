@@ -159,9 +159,11 @@ class App:
             # Said last so it is what stays on screen: without these nothing Updraft does can work.
             names = "、".join(missing) if self.cfg.get("language") == "zh" else ", ".join(missing)
             self.overlay.status("error", L(
-                f"还差系统权限：{names}。已为你打开“系统设置”，把 Updraft 打开，然后退出并重新启动 Updraft。",
+                f"还差系统权限：{names}。已为你打开“系统设置”，把 Updraft 打开，然后退出并重新启动 Updraft。"
+                f"如果开关已经是开的但仍然提示，那是旧版本留下的：用“−”删掉它，再用“+”重新添加 Updraft。",
                 f"Still needs permission: {names}. System Settings is open for you: turn on Updraft there, "
-                f"then quit Updraft and start it again."))
+                f"then quit Updraft and start it again. If the switch is already on and this still appears, "
+                f"the entry is from an older build: remove it with − and add Updraft again with +."))
         if self.cfg.get("live"):
             threading.Thread(target=self.start_live, daemon=True).start()
 

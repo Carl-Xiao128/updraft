@@ -164,7 +164,21 @@ QtObject {
             Column {
                 width: parent.width; spacing: 12
                 onHeightChanged: parent.height = height
-                Text { text: aw.prompt; color: "#f2f3f5"; font.family: dialogs.cn; font.pixelSize: 16; font.bold: true }
+                Item {
+                    width: parent.width; height: 24
+                    Text { text: aw.prompt; color: "#f2f3f5"; font.family: dialogs.cn; font.pixelSize: 16; font.bold: true
+                           anchors.verticalCenter: parent.verticalCenter }
+                    // The keyboard may not reach this window (macOS can refuse to hand it over): the mouse always can close it.
+                    Rectangle {
+                        id: closeBox
+                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        width: 28; height: 28; radius: 14
+                        color: closeArea.containsMouse ? "#3a4158" : "#232838"
+                        Text { anchors.centerIn: parent; text: "✕"; color: "#c9d0e0"; font.pixelSize: 13 }
+                        MouseArea { id: closeArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                    onClicked: aw.shut() }
+                    }
+                }
                 Rectangle {
                     width: parent.width; height: 48; radius: 12; color: "#161a26"
                     border.width: 1; border.color: box.activeFocus ? "#7aa2ff" : "#30364a"
@@ -177,6 +191,7 @@ QtObject {
                         font.family: dialogs.cn; font.pixelSize: 17
                         Keys.onReturnPressed: aw.send()
                         Keys.onEnterPressed: aw.send()
+                        Keys.onEscapePressed: aw.shut()
                     }
                 }
                 Text { text: aw.hint; color: "#8a93a8"; font.family: dialogs.cn; font.pixelSize: 12 }

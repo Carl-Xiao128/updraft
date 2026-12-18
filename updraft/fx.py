@@ -279,6 +279,24 @@ def main() -> int:
             if front is not None and front.processIdentifier() != os.getpid():
                 front_before["app"] = front
             AppKit.NSApp.activateIgnoringOtherApps_(True)
+            # Newer macOS can ignore the line above when another program is in front; asking the running
+            # application object and making the window key are what still work there.
+            try:
+                AppKit.NSRunningApplication.currentApplication().activateWithOptions_(
+                    AppKit.NSApplicationActivateAllWindows | AppKit.NSApplicationActivateIgnoringOtherApps)
+                ns = mac_window(window)
+                if ns is not None:
+                    # A panel marked "non-activating" may hold the keyboard while another program stays in
+                    # front, which is how launcher bars take typing. Qt makes a panel for a Qt.Dialog window.
+                    if isinstance(ns, AppKit.NSPanel):
+                        ns.setStyleMask_(ns.styleMask() | AppKit.NSWindowStyleMaskNonactivatingPanel)
+                        ns.setBecomesKeyOnlyIfNeeded_(False)
+                        ns.setFloatingPanel_(True)
+                    ns.makeKeyAndOrderFront_(None)
+                    QTimer.singleShot(400, lambda: print(
+                        f"front: panel={isinstance(ns, AppKit.NSPanel)} key={bool(ns.isKeyWindow())}", file=sys.stderr, flush=True))
+            except Exception as e:
+                print(f"front: {e!r}", file=sys.stderr, flush=True)
             window.raise_()
             window.requestActivate()
 
