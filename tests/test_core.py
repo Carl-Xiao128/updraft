@@ -769,3 +769,32 @@ def test_the_agent_does_not_ask_for_everyday_steps_when_set_to_risky():
         steps, stopped = a.lines(['open "Safari"', 'type "jepa\\n"'], "open the browser and search jepa")
         assert not stopped and len(steps) == 2, (level, steps, stopped)
         assert len(asked) == expect, (level, asked)
+
+
+def test_pictures_for_the_model_leave_updraft_out_where_the_system_can_and_fall_back_where_not(monkeypatch):
+    from updraft import fxlink
+    from updraft.platform import system, unsupported
+    assert unsupported.grab_pixels(0, 0, 4, 4) is None and unsupported.can_leave_out_own_windows() is False
+    assert callable(system.grab_pixels) and callable(system.can_leave_out_own_windows)
+
+    class Sct:
+        def grab(self, box):
+            class Shot:
+                size, bgra = (2, 1), bytes([1, 2, 3, 255, 4, 5, 6, 255])
+            return Shot()
+    box = {"left": 0, "top": 0, "width": 2, "height": 1}
+    padded = bytes([30, 20, 10, 255, 60, 50, 40, 255, 0, 0, 0, 0])            # a row longer than its pixels
+    monkeypatch.setattr(screen.system, "grab_pixels", lambda *a, **k: (2, 1, padded, 12))
+    assert [screen._grab(Sct(), box).getpixel((x, 0)) for x in (0, 1)] == [(10, 20, 30), (40, 50, 60)]      # the system's picture
+    monkeypatch.setattr(screen.system, "grab_pixels", lambda *a, **k: None)
+    assert [screen._grab(Sct(), box).getpixel((x, 0)) for x in (0, 1)] == [(3, 2, 1), (6, 5, 4)]            # the ordinary one
+
+    monkeypatch.setattr(fxlink, "shows_in_screenshots", fxlink.shows_in_screenshots)
+    from updraft import config
+    monkeypatch.setattr(system, "can_leave_out_own_windows", lambda: True)
+    monkeypatch.setattr(config, "load", lambda: {"hide_from_capture": True})
+    assert fxlink.shows_in_screenshots() is False                       # the person asked for them hidden
+    monkeypatch.setattr(config, "load", lambda: {})
+    assert fxlink.shows_in_screenshots() is True
+    monkeypatch.setattr(system, "can_leave_out_own_windows", lambda: False)
+    assert fxlink.shows_in_screenshots() is False                       # the model would see them: stay hidden

@@ -452,6 +452,47 @@ class KeyboardWatch(KeyEvents):
 
 # ---------------------------------------------------------------- has the screen changed?
 
+_own = {"at": 0.0, "pids": set(), "broken": False}
+
+
+def _own_pids() -> set[int]:
+    now = time.monotonic()
+    if now - _own["at"] > 2.0 or not _own["pids"]:       # the interface process can be restarted
+        _own["pids"], _own["at"] = child_pids(os.getpid()), now
+    return _own["pids"]
+
+
+def grab_pixels(left: int, top: int, width: int, height: int, leave_out=None):
+    """A picture of part of the screen WITHOUT Updraft's own windows: (width, height, BGRA bytes, bytes a row),
+    or None when the system cannot do it. This is what lets the panel and the Live bar show up in the
+    person's own screenshots while the model still never sees them. `leave_out` is a set of process ids
+    (default: this process and everything it started)."""
+    if _own["broken"]:
+        return None
+    try:
+        pids = _own_pids() if leave_out is None else set(leave_out)
+        listed = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID) or []
+        ids = [w["kCGWindowNumber"] for w in listed if w.get("kCGWindowOwnerPID") not in pids]
+        rect = Quartz.CGRectMake(left, top, width, height)
+        image = Quartz.CGWindowListCreateImageFromArray(rect, ids, Quartz.kCGWindowImageNominalResolution)
+        if image is None:
+            return None
+        data = Quartz.CGDataProviderCopyData(Quartz.CGImageGetDataProvider(image))
+        return (Quartz.CGImageGetWidth(image), Quartz.CGImageGetHeight(image), bytes(data),
+                Quartz.CGImageGetBytesPerRow(image))
+    except Exception:
+        _own["broken"] = True             # an older or newer system without this call: fall back for good
+        return None
+
+
+def can_leave_out_own_windows() -> bool:
+    """Can pictures for the model leave Updraft's windows out? Then they need not hide from every capture."""
+    try:
+        return grab_pixels(0, 0, 8, 8, leave_out=()) is not None    # no list of our processes yet: do not cache one
+    except Exception:
+        return False
+
+
 _sample = threading.local()
 
 
@@ -460,6 +501,14 @@ def screen_sample(w: int = 172, h: int = 72) -> bytes:
     Updraft's own windows ask the system to leave them out of captures."""
     import mss
     import numpy as np
+    sw, sh = screen_size()
+    got = grab_pixels(0, 0, sw, sh)
+    if got is not None:
+        gw, gh, data, row = got
+        cells = np.frombuffer(data, dtype=np.uint32).reshape(gh, row // 4)[:, :gw]
+        rows = np.linspace(0, gh - 1, h).astype(int)
+        cols = np.linspace(0, gw - 1, w).astype(int)
+        return cells[rows][:, cols].tobytes()
     s = _sample
     if not getattr(s, "sct", None):
         s.sct = mss.MSS()

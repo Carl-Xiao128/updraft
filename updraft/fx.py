@@ -362,6 +362,15 @@ def main() -> int:
     elif WINDOWS and not os.environ.get("UPDRAFT_OVERLAY_CAPTURE"):
         live_bar.visibleChanged.connect(lambda *_: live_bar.isVisible()
                                         and user32.SetWindowDisplayAffinity(int(live_bar.winId()), 0x11))
+    # The side panel is a window of its own too (it can be dragged and folded), with the same rules.
+    panel_win = next(w for w in app.allWindows() if w.objectName() == "panelWin")
+    if MAC:
+        panel_win.setFlags(Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+                           | Qt.NoDropShadowWindowHint)
+        panel_win.visibleChanged.connect(lambda *_: panel_win.isVisible() and mac_overlay(panel_win, clicks=True))
+    elif WINDOWS and not os.environ.get("UPDRAFT_OVERLAY_CAPTURE"):
+        panel_win.visibleChanged.connect(lambda *_: panel_win.isVisible()
+                                         and user32.SetWindowDisplayAffinity(int(panel_win.winId()), 0x11))
     # Positions arrive in the system's own units: physical pixels on Windows, which the windows divide
     # by the screen's scale; points on macOS, which need no dividing, so they are scaled up first.
     unit = float(window.devicePixelRatio()) if MAC else 1.0
@@ -380,6 +389,8 @@ def main() -> int:
             mac_overlay(window)
         if MAC and live_bar.isVisible():
             mac_overlay(live_bar, clicks=True)
+        if MAC and panel_win.isVisible():
+            mac_overlay(panel_win, clicks=True)
 
     keep = QTimer()
     keep.timeout.connect(on_top)

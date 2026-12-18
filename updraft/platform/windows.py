@@ -406,6 +406,15 @@ def screen_sample(w: int = 172, h: int = 72) -> bytes:
     return s.buf.raw
 
 
+def grab_pixels(left: int, top: int, width: int, height: int, leave_out=None):
+    """Only macOS can take a picture that leaves chosen windows out; here Updraft's windows hide from every capture."""
+    return None
+
+
+def can_leave_out_own_windows() -> bool:
+    return False
+
+
 def child_pids(pid: int) -> set[int]:
     """The process and every process started by it, directly or not."""
     class Entry(ctypes.Structure):

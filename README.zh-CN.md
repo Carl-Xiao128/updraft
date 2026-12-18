@@ -128,6 +128,7 @@ claude mcp add --scope user updraft -- C:\path\to\updraft\.venv\Scripts\python.e
 | `live` | `false` | 随程序启动 Live |
 | `live_provider` / `live_model` | `openai` / 空 | `openai` 或 `gemini`；模型留空用该服务的默认 |
 | `live_voice` | `false` | 语音回复 |
+| `hide_from_capture` | `false` | macOS：Updraft 的面板和 Live 条会出现在你的截图和屏幕共享里，而 Updraft 发给模型的画面不包含它们。设为 `true` 则对所有截图隐藏（Windows 上始终隐藏） |
 | `live_listen` | `always` | Live 怎么听：`always`（麦克风一直开着）或 `hold`（只在按住说话键时听，其余时间不发送任何环境声音）。菜单“Live 怎么听”里也能切换 |
 | `live_words` | 空 | 你常说的名字和术语，用逗号分开（`JEPA, Updraft`），让 Live 听得准 |
 | `live_silence_ms` | `300` | 说完后安静多久才开始动手；如果话没说完就被打断，把它调大 |

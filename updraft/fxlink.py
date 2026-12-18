@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -37,8 +38,11 @@ class Fx:
             # A packaged app has no `python` to run a module with: it starts itself again in "interface" mode.
             command = ([sys.executable, "--fx"] if getattr(sys, "frozen", False)
                        else [sys.executable, "-X", "utf8", "-m", "updraft.fx"])
+            env = dict(os.environ)
+            if shows_in_screenshots():
+                env["UPDRAFT_OVERLAY_CAPTURE"] = "1"      # the panel and bar may be in the person's screenshots
             self.proc = subprocess.Popen(
-                command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
                 stderr=log, text=True, encoding="utf-8", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))       # no console window
         except Exception as error:
             self.proc = None
@@ -161,3 +165,14 @@ class Fx:
                 proc.kill()
             except Exception:
                 pass
+
+
+def shows_in_screenshots() -> bool:
+    """May Updraft's windows appear in screen captures? Only where the pictures Updraft itself takes for
+    the model can leave them out (macOS), and unless the person asked for them hidden (`hide_from_capture`)."""
+    try:
+        from . import config
+        from .platform import system
+        return not config.load().get("hide_from_capture", False) and system.can_leave_out_own_windows()
+    except Exception:
+        return False

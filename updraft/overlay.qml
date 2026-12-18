@@ -409,9 +409,21 @@ Window {
     }
 
     // ------------------------------------------------------------ record panel
+    // Its own small window, not part of the click-through layer: it can be dragged and folded.
+    property Window panelWin: Window {
+        id: panelWin
+        objectName: "panelWin"
+        flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
+        color: "transparent"
+        width: panel.width; height: Math.max(1, Math.ceil(panel.height))
+        x: Screen.virtualX + Screen.width - width - 18       // until the person drags it somewhere
+        y: Screen.virtualY + 96
+        visible: panel.opacity > 0.005
+
     Rectangle {
         id: panel
         property bool shown: false
+        property bool collapsed: false
         property bool hearing: false
         property bool ended: false
         property string mode: ""
@@ -420,9 +432,7 @@ Window {
         property real t1: 0
         property real now: 0
         width: 470; radius: 20
-        x: shown ? root.width - width - 18 : root.width + 12
-        y: 96
-        height: Math.min(content.implicitHeight + 26, root.height - 300)
+        height: collapsed ? 62 : Math.min(content.implicitHeight + 26, Screen.height - 300)
         opacity: shown ? 1 : 0
         visible: opacity > 0.005
         clip: true
@@ -431,8 +441,22 @@ Window {
             GradientStop { position: 1; color: "#f30c0e14" }
         }
         border.width: 1; border.color: "#33a0b4ff"
-        Behavior on x { NumberAnimation { duration: 460; easing.type: Easing.OutExpo } }
         Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+
+        MouseArea {     // hold anywhere on the panel and move it; double-click folds it
+            anchors.fill: parent
+            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            property real gx: 0
+            property real gy: 0
+            onPressed: (m) => { var g = mapToGlobal(m.x, m.y); gx = g.x - panelWin.x; gy = g.y - panelWin.y }
+            onPositionChanged: (m) => {
+                if (!pressed) return
+                var g = mapToGlobal(m.x, m.y)
+                panelWin.x = Math.max(Screen.virtualX - panel.width + 80, Math.min(Screen.virtualX + Screen.width - 80, g.x - gx))
+                panelWin.y = Math.max(Screen.virtualY + 26, Math.min(Screen.virtualY + Screen.height - 60, g.y - gy))
+            }
+            onDoubleClicked: panel.collapsed = !panel.collapsed
+        }
         Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
 
         Timer { id: panelHide; onTriggered: panel.shown = false }
@@ -472,9 +496,9 @@ Window {
             panelHide.restart()
         }
 
-        // moving accent strip
+        // moving accent strip: inset, so it stays inside the rounded corners
         Item {
-            width: parent.width; height: 3; clip: true
+            x: panel.radius; width: parent.width - 2 * panel.radius; height: 3; clip: true
             Rectangle {
                 width: parent.width * 2; height: 3
                 gradient: Gradient {
@@ -517,8 +541,16 @@ Window {
                     Text { id: modeText; anchors.centerIn: parent; text: panel.mode.toUpperCase(); color: parent.c
                            font.family: "Segoe UI"; font.pixelSize: 11; font.bold: true }
                 }
+                Item {      // fold / unfold
+                    anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
+                    width: 28; height: 24
+                    Rectangle { anchors.fill: parent; radius: 7; color: foldArea.containsMouse ? "#2a2e3a" : "transparent" }
+                    Text { anchors.centerIn: parent; text: panel.collapsed ? "▸" : "▾"; color: "#aab2c5"; font.pixelSize: 15 }
+                    MouseArea { id: foldArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: panel.collapsed = !panel.collapsed }
+                }
                 Text {
-                    anchors.right: parent.right; anchors.rightMargin: 20; anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: parent.right; anchors.rightMargin: 50; anchors.verticalCenter: parent.verticalCenter
                     text: panel.t0 ? (Math.max(0, ((panel.ended ? panel.t1 : panel.now) - panel.t0) / 1000)).toFixed(1) + "s" : ""
                     color: "#7d8597"; font.family: "Consolas"; font.pixelSize: 13
                 }
@@ -605,5 +637,6 @@ Window {
                 }
             }
         }
+    }
     }
 }

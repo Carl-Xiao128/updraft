@@ -9,6 +9,19 @@ from dataclasses import dataclass
 import mss
 from PIL import Image
 
+from .platform import system
+
+
+def _grab(sct, box: dict) -> Image.Image:
+    """The pixels of a screen rectangle. Where the system can, without Updraft's own windows, so they
+    need not hide from the person's screenshots."""
+    got = system.grab_pixels(box["left"], box["top"], box["width"], box["height"])
+    if got is not None:
+        w, h, data, row = got
+        return Image.frombuffer("RGBA", (w, h), data, "raw", "BGRA", row, 1).convert("RGB")
+    shot = sct.grab(box)
+    return Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+
 # (max long edge, max visual tokens) by vision tier. A model resizes anything
 # larger on its side, which would silently shift every coordinate, so the
 # frame is sized to fit before it is sent.
@@ -73,8 +86,7 @@ def capture(tier: str = "high", monitor: int = 1) -> Frame:
     max_edge, max_tokens = TIERS.get(tier, TIERS["standard"])
     with mss.MSS() as sct:
         mon = sct.monitors[monitor if monitor < len(sct.monitors) else 1]
-        shot = sct.grab(mon)
-    img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        img = _grab(sct, mon)
     w, h = resized_size(img.width, img.height, max_edge, max_tokens)
     if (w, h) != img.size:
         img = img.resize((w, h), Image.HAMMING)     # half the time of LANCZOS, no visible difference at this ratio
@@ -85,8 +97,7 @@ def capture_region(left: int, top: int, width: int, height: int, tier: str = "st
     """A part of the screen (screen pixels), enlarged or reduced to the tier's size: a zoomed look."""
     max_edge, max_tokens = TIERS.get(tier, TIERS["standard"])
     with mss.MSS() as sct:
-        shot = sct.grab({"left": int(left), "top": int(top), "width": int(width), "height": int(height)})
-    img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        img = _grab(sct, {"left": int(left), "top": int(top), "width": int(width), "height": int(height)})
     scale = min(max_edge / img.width, max_edge / img.height, 3.0)
     w, h = resized_size(int(img.width * scale), int(img.height * scale), max_edge, max_tokens)
     if (w, h) != img.size:

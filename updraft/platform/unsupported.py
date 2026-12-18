@@ -58,6 +58,15 @@ def modifiers_held() -> bool:
     return False
 
 
+def grab_pixels(left: int, top: int, width: int, height: int, leave_out=None):
+    """Only macOS can take a picture that leaves chosen windows out; here Updraft's windows hide from every capture."""
+    return None
+
+
+def can_leave_out_own_windows() -> bool:
+    return False
+
+
 def child_pids(pid: int) -> set[int]:
     return {int(pid)}
 
