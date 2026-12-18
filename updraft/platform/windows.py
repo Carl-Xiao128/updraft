@@ -34,6 +34,15 @@ def checks(ask: bool = False) -> list[tuple[bool, str, str]]:
     return []
 
 
+def open_settings(which: str) -> bool:
+    return False
+
+
+def request_permissions() -> list[str]:
+    """The permissions still missing, after asking the system for them: nothing to grant here."""
+    return []
+
+
 ULONG_PTR = ctypes.c_size_t
 LRESULT = ctypes.c_ssize_t
 TAG = 0x55504446  # "UPDF": marks input Updraft itself posted

@@ -43,7 +43,7 @@ Window {
                  working: tr("执行中", "Working"), paused: tr("等待你", "Waiting for you"),
                  error: tr("出错了", "Problem"), done: tr("完成", "Done") }[s] || ""
     }
-    function isBad(o) { return /^(refused|error|not understood|you said no|stopped)/i.test(o) }
+    function isBad(o) { return /^\s*(refused|error|failed|not understood|you said no|stopped)/i.test(o) }
 
     Connections {
         target: bridge

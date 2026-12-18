@@ -685,3 +685,24 @@ def test_env_file_gives_only_api_keys_and_the_environment_wins(tmp_path, monkeyp
     assert config.get_key("openai") == "sk-from-env"
     import os
     assert "ak-file" not in os.environ.values()            # nothing leaks to programs Updraft starts
+
+
+@pytest.mark.skipif(platform.name != "macos", reason="the macOS backend imports macOS libraries")
+def test_mac_opens_the_settings_page_once_and_only_known_pages(monkeypatch):
+    from updraft.platform import macos
+    ran = []
+    monkeypatch.setattr(macos.subprocess, "Popen", lambda cmd, *a, **k: ran.append(cmd))
+    monkeypatch.setattr(macos, "_opened", set())
+    assert macos.open_settings("Accessibility") and not macos.open_settings("Accessibility")      # ten failures, one window
+    assert ran == [["open", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]]
+    assert not macos.open_settings("x-apple.systempreferences:anything") and len(ran) == 1         # never an address from outside
+    monkeypatch.setattr(macos, "trusted", lambda: False)
+    monkeypatch.setattr(macos, "_opened", set())
+    with pytest.raises(OSError):
+        macos._need_trust()                                         # a blocked click shows the person where to allow it
+    assert len(ran) == 2
+
+
+def test_every_platform_answers_the_permission_questions():
+    from updraft.platform import unsupported
+    assert unsupported.request_permissions() == [] and unsupported.open_settings("Accessibility") is False

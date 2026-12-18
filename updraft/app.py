@@ -139,6 +139,9 @@ class App:
         self.note(f"started; keyboard hook {'on' if self.watch.alive else 'FAILED'}; "
                   f"talk key 0x{self.watch.talk_vk:02X}")
         threading.Thread(target=self._worker, name="updraft-agent", daemon=True).start()
+        missing = system.request_permissions() if self._tray else []
+        if missing:
+            self.note("permissions missing: " + ", ".join(missing))
         if self._tray:
             self._start_tray()
             name = self._provider_name()
@@ -152,6 +155,13 @@ class App:
                     f"Updraft is ready ({name}, {self.cfg['mode']}) · hold {self.cfg['talk_key'].title()} "
                     f"to talk, {self.cfg['ask_key'].upper()} to type"))
                 threading.Thread(target=self._warm_stt, daemon=True).start()   # push to talk needs the local speech model
+        if missing:
+            # Said last so it is what stays on screen: without these nothing Updraft does can work.
+            names = "、".join(missing) if self.cfg.get("language") == "zh" else ", ".join(missing)
+            self.overlay.status("error", L(
+                f"还差系统权限：{names}。已为你打开“系统设置”，把 Updraft 打开，然后退出并重新启动 Updraft。",
+                f"Still needs permission: {names}. System Settings is open for you: turn on Updraft there, "
+                f"then quit Updraft and start it again."))
         if self.cfg.get("live"):
             threading.Thread(target=self.start_live, daemon=True).start()
 

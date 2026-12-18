@@ -255,6 +255,14 @@ def clean(text: str, limit: int = 80) -> str:
     return text.replace('"', "'")[:limit]
 
 
+BAD_STARTS = ("refused", "error", "failed", "not understood", "you said no", "stopped")
+
+
+def went_wrong(outcome: str) -> bool:
+    """Did this step or request end badly? One rule for the panel, the history and Live."""
+    return outcome.strip().lower().startswith(BAD_STARTS)
+
+
 def scrub(text: str) -> str:
     """Remove anything shaped like a secret from text that is shown or logged."""
     text = re.sub(r"\b(sk|pk|rk|ghp|gho|ghs|github_pat|xox[abprs])[-_][A-Za-z0-9_-]{8,}", "[redacted]", text)

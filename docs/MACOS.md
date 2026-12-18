@@ -67,6 +67,10 @@ into its hidden section.
 - The glow, capsule, side panel, marks and speech bubble draw correctly.
 - The confirm dialog appears; no answer counts as no; only a click on Allow is a yes.
 - Without Accessibility, every input call refuses with a message naming the permission.
+  The first refusal in a run also opens System Settings on the Accessibility page.
+- At start the menu bar app asks macOS for whatever is missing, opens the page of the first
+  missing permission and says which ones are missing. The addresses are fixed in
+  `platform/macos.py` (`open_settings`); the model still cannot open settings pages itself.
 - With the three permissions granted: `doctor` reports them, reads the controls of the
   window in front (99 in an Electron app) and the keyboard hook works.
 - One real Live session in drive mode with a real microphone: a click on a numbered control,

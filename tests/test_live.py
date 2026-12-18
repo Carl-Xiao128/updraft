@@ -1,5 +1,6 @@
 """Live mode without a network: what the realtime model asks for goes through the same gate."""
 import json
+from pathlib import Path
 
 from updraft import live as lv
 from updraft.agent import Agent
@@ -345,3 +346,35 @@ def test_gemini_decision_replies_and_which_checker_is_picked():
     assert isinstance(decide.decider_for({"live_provider": "gemini"}, {"openai": "o"}.get), decide.Decider)
     assert decide.decider_for({}, {}.get) is None
     assert decide.decider_for({"decide_provider": "gemini"}, {"openai": "o"}.get) is None
+
+
+def test_an_exchange_whose_action_failed_does_not_end_as_done():
+    d = FakeDesktop()
+    def blocked(direction, n):
+        raise OSError("macOS has not allowed Updraft to control this Mac.")
+    d.scroll = blocked
+    s = session(d, mode="drive")
+    events = []
+    s.on_event = lambda kind, text: events.append((kind, text))
+    s._on(("heard", "scroll down"))
+    out = s._tool("act", {"lines": ["scroll down 5"]})
+    assert out["results"][0].split(" -> ", 1)[1].startswith("failed")
+    s._on(("done", "completed", {}))
+    kind, text = events[-1]
+    assert kind == "result" and text.startswith("error") and "not allowed" in text
+    # the same request, once the action works, ends as done
+    d.scroll = lambda direction, n: d.calls.append(("scroll", direction, n))
+    s._on(("heard", "scroll down"))
+    s._tool("act", {"lines": ["scroll down 5"]})
+    s._on(("done", "completed", {}))
+    assert events[-1] == ("result", "ok: " + lv.L("完成", "Done"))
+
+
+def test_failed_steps_are_drawn_as_failed():
+    from updraft.safety import went_wrong
+    for bad in ("failed: macOS has not allowed Updraft", "refused: only http links", "error: x", "you said no", "Stopped (user)"):
+        assert went_wrong(bad), bad
+    for fine in ("ok", "opened Claude", "dry run, nothing pressed", "typed 5 characters"):
+        assert not went_wrong(fine), fine
+    qml = (Path(lv.__file__).parent / "overlay.qml").read_text(encoding="utf-8")
+    assert "refused|error|failed|" in qml                           # the panel uses the same list

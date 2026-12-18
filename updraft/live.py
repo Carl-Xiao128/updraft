@@ -364,6 +364,7 @@ class Live:
         self._seq = 0
         self._halted = False              # the person said stop: nothing runs until they ask again
         self._exchange = False            # a request is open in the panel and the history: it needs an end
+        self._trouble = ""                # why the last action call of this exchange did not go through
         self._talking = False
         self._waiting_words = False       # an utterance ended and its transcript has not arrived yet
         self._last_view = 0.0
@@ -620,7 +621,8 @@ class Live:
             if self._jobs.empty() and not self.agent.busy and not self._talking:
                 self.ui.status("idle", "")
                 self._phase("stopped" if self._halted else "listening")
-                self._end("ok: " + L("完成", "Done"))
+                self._end("error: " + L("有一步没做成：", "a step did not go through: ") + self._trouble if self._trouble
+                          else "ok: " + L("完成", "Done"))
         elif kind == "error":
             if ev[1] not in ("response_cancel_not_active", "conversation_already_has_active_response"):
                 self.note(f"live error: {ev[1]}")
@@ -630,7 +632,7 @@ class Live:
         if not is_stop(text) and not is_off(text):
             self._halted = False          # a new request lifts an earlier stop
         self.heard = (self.heard + [text])[-3:]
-        self._exchange = True
+        self._exchange, self._trouble = True, ""
         self._emit("you", f"[live · {self.cfg.get('mode', 'dry-run')}] {text}")
 
     def _end(self, outcome: str) -> None:
@@ -698,6 +700,9 @@ class Live:
             while self._waiting_words and time.monotonic() < end:
                 time.sleep(0.03)
             steps, stopped = self.agent.lines(lines, " ".join(self.heard))
+            # What the last action call left behind decides how the exchange ends: a later call that works clears it.
+            wrong = [s.split(" -> ", 1)[1] for s in steps if " -> " in s and safety.went_wrong(s.split(" -> ", 1)[1])]
+            self._trouble = wrong[-1][:200] if wrong else ""
             if self._talking and stopped.startswith("user"):
                 stopped = "stopped: the person started talking over you"
             frame, elements = self.agent.view()

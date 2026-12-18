@@ -121,7 +121,8 @@ def _key(r: dict) -> tuple:
 
 
 def _is_bad(outcome: str) -> bool:
-    return outcome.lower().startswith(("refused", "error", "not understood", "you said no", "stopped"))
+    from .safety import went_wrong
+    return went_wrong(outcome)
 
 
 MODE_COLOR = {"drive": C_STEP, "dry-run": "#9aa3b5", "guide": "#b37feb"}

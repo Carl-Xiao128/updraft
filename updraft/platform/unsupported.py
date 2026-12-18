@@ -28,6 +28,15 @@ def checks(ask: bool = False) -> list[tuple[bool, str, str]]:
              "Updraft controls Windows and macOS only.")]
 
 
+def open_settings(which: str) -> bool:
+    return False
+
+
+def request_permissions() -> list[str]:
+    """The permissions still missing, after asking the system for them: nothing to grant here."""
+    return []
+
+
 def _no(*_args, **_kwargs):
     raise Unsupported(f"Updraft cannot control this system ({sys.platform}): only Windows and macOS.")
 

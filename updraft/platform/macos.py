@@ -128,8 +128,37 @@ def checks(ask: bool = False) -> list[tuple[bool, str, str]]:
     ]
 
 
+PANES = {"Accessibility": "Privacy_Accessibility", "Input Monitoring": "Privacy_ListenEvent",
+         "Screen Recording": "Privacy_ScreenCapture", "Microphone": "Privacy_Microphone"}
+_opened: set[str] = set()
+
+
+def open_settings(which: str) -> bool:
+    """Show the System Settings page where this permission is turned on. Once per run for each page:
+    a request that fails ten times must not open ten windows. The address is fixed here, never the model's."""
+    pane = PANES.get(which)
+    if not pane or which in _opened:
+        return False
+    _opened.add(which)
+    try:
+        subprocess.Popen(["open", "x-apple.systempreferences:com.apple.preference.security?" + pane])
+    except OSError:
+        return False
+    return True
+
+
+def request_permissions() -> list[str]:
+    """For the app's start: the permissions still missing. Has macOS show its own prompts (which also
+    puts this program in the lists) and opens the page of the first missing one."""
+    missing = [what.split(":")[0] for ok, what, _fix in checks(ask=True) if not ok]
+    if missing:
+        open_settings(missing[0])
+    return missing
+
+
 def _need_trust() -> None:
     if not trusted():
+        open_settings("Accessibility")
         raise OSError("macOS has not allowed Updraft to control this Mac. Turn on Updraft (or the terminal you run it from) in "
                       "System Settings > Privacy & Security > Accessibility (see `updraft doctor`).")
 
